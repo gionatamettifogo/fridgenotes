@@ -43,6 +43,8 @@ export class Service {
     `);
   }
   register(name: string) {
+    if (this.frames().some((f) => f.name.toLowerCase() === name.toLowerCase()))
+      throw Error("Frame name already in use");
     const key = randomBytes(32).toString("hex");
     this.db.run("INSERT INTO frames(name,digest) VALUES(?,?)", [
       name,
@@ -51,7 +53,13 @@ export class Service {
     return key;
   }
   rename(id: string, label: string) {
-    label = label.trim();
+    label = label.trim().replace(/\s+/gu, " ");
+    if (
+      this.frames().some(
+        (f) => f.id !== id && f.name.toLowerCase() === label.toLowerCase(),
+      )
+    )
+      return false;
     if (!label || label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
       return false;
     return (

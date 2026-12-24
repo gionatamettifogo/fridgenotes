@@ -258,11 +258,14 @@ test("Telegram only publishes authorized private messages and reports pending de
     update_id: 3,
     message: {
       ...base,
-      text: "/status",
+      text: "/frames",
       entities: [{ type: "bot_command", offset: 0, length: 7 }],
     },
   });
-  expect(replies[1]).toContain("Grandparents · Pending");
+  expect(replies[0]).toContain("/frames for delivery");
+  expect(replies[1]).toContain(
+    "<b>Grandparents</b>\nNever checked in\n🕐 Waiting for photo #1",
+  );
   service.db.close();
 });
 
@@ -326,4 +329,30 @@ test("webhook checks Telegram secret and serializes duplicate deliveries", async
   await Promise.all([post("abc"), post("abc")]);
   expect(calls).toBe(1);
   service.db.close();
+});
+
+import { frameSummary, renameFrame } from "../src/frames";
+test("friendly delivery and rename use only display names", () => {
+  const svc = new Service();
+  svc.register("Kitchen");
+  svc.register("Family");
+  expect(renameFrame(svc, "Kitchen Family room")).toBe(
+    "Renamed Kitchen to Family room.",
+  );
+  expect(renameFrame(svc, "Family room Sunroom")).toContain("More than one");
+  expect(renameFrame(svc, '"Family room" A & B')).toContain("to A & B.");
+  expect(renameFrame(svc, "A & B FAMILY")).toContain("unique");
+  expect(renameFrame(svc, "Kitchen Other")).toContain("Check the current name");
+  const frames = svc.frames();
+  const f = frames.find((f) => f.id === "Kitchen")!;
+  Object.assign(f, { battery: 98, seen: 100000, ack: 5 });
+  const summary = frameSummary(frames, 5, 820000);
+  expect(summary).toContain(
+    "<b>A &amp; B</b>\n🔋 98% · Updated 12 minutes ago\n✅ Latest photo received (#5)",
+  );
+  expect(summary).not.toContain("Kitchen");
+  expect(summary).toContain("🕐 Waiting for photo #5");
+  expect(renameFrame(svc, "a & b Studio")).toBe("Renamed A & B to Studio.");
+  expect(svc.frames().find((f) => f.id === "Kitchen")?.name).toBe("Studio");
+  svc.db.close();
 });

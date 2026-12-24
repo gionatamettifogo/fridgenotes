@@ -1,3 +1,4 @@
+import { frameSummary, renameFrame } from "./frames";
 import { telegramVoice } from "./voice";
 import { fileName } from "./photo";
 import { Bot, InputFile } from "grammy";
@@ -15,39 +16,22 @@ export function configure(
     if (ctx.chat?.type === "private" && ctx.from && allowed(ctx.from.id))
       await next();
   });
-  bot.command("rename", (ctx) => {
-    const [id, ...words] = ctx.match.trim().split(/\s+/);
-    const label = words.join(" ");
-    if (!service.rename(id, label))
-      return ctx.reply(
-        "Use /rename ID New name (up to 48 characters). Find the ID in /frames.",
-      );
-    return ctx.reply("Renamed " + id + " to " + label + ".");
-  });
+  bot.command("rename", (ctx) => ctx.reply(renameFrame(service, ctx.match)));
   bot.command("start", (ctx) =>
     ctx.reply(
-      "Send a JPEG, PNG or Telegram photo to all frames. /frames shows check-ins. /status shows delivery. Use /rename ID New name to rename a frame.",
+      "Send a JPEG, PNG or Telegram photo to all frames. Use /frames to check battery levels and delivery. To change a name, try /rename Kitchen Family room.",
     ),
   );
-  bot.command(["frames", "status"], async (ctx) => {
-    const id = service.latest();
-    const rows = service
-      .frames()
-      .map((f) =>
-        [
-          f.name === f.id ? f.name : f.name + " (" + f.id + ")",
-          !id ? "Waiting" : f.ack === id ? "Loaded" : "Pending",
-          f.seen ? new Date(f.seen).toISOString() : "Never checked in",
-          f.battery === null ? "" : f.battery + "%",
-        ]
-          .filter(Boolean)
-          .join(" · "),
-      );
-    await ctx.reply(
-      [id ? "Latest photo #" + id : "No photo yet", ...rows].join("\n"),
-    );
-  });
+  bot.command("frames", (ctx) =>
+    ctx.reply(frameSummary(service.frames(), service.latest()), {
+      parse_mode: "HTML",
+    }),
+  );
   bot.on("message", async (ctx) => {
+    if (ctx.message.text?.startsWith("/"))
+      return ctx.reply(
+        "Use /frames to check photo delivery or /start for help.",
+      );
     const file = ctx.message.photo?.at(-1) ?? ctx.message.document;
     if (!file || (file.file_size ?? 0) > MAX_BYTES)
       return ctx.reply("Send a JPEG or PNG up to 10 MiB.");
@@ -73,7 +57,7 @@ export function configure(
       );
     }
     const next = new Date((Math.floor(Date.now() / 21600000) + 1) * 21600000);
-    const caption = `Photo #${id} published for ${service.frames().length} frames. Next check at ${next.toISOString().slice(11, 16)} UTC. /status for delivery.`;
+    const caption = `Photo #${id} published for ${service.frames().length} frames. Next check at ${next.toISOString().slice(11, 16)} UTC. /frames for delivery.`;
     const reply_parameters = {
       message_id: ctx.message.message_id,
       allow_sending_without_reply: true,

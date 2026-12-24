@@ -10,7 +10,7 @@ On a photo received after voice support was installed, press the AI button brief
 
 The scene requests microphone and asset write access. It writes a temporary WAV in its gallery folder and deletes it on cancellation or after the upload attempt. The service uses FFmpeg to convert it to Ogg Opus in memory and sends it with the frame name as a caption. Telegram retains sent messages. The frame gets a reply eligibility flag, never Telegram chat or message IDs. The server removes those IDs when the photo leaves the gallery.
 
-Use `/frames` to see stable IDs and display names. Send `/rename Kitchen Family room` or run `bun run frame rename Kitchen "Family room"` on the server. Kitchen remains the ID for future commands. No credential or firmware changes are needed. Anyone allowed to publish can rename any frame. With the default open access, anyone messaging the bot can publish photos and receive replies to their own photos.
+Use `/frames` to see current names and delivery. Send `/rename Kitchen Family room`, then `/rename "Family room" Lounge`. Names must be unique. Server operators can still use the stable ID with `bun run frame rename Kitchen "Family room"`. No credential or firmware changes are needed. Anyone allowed to publish can rename any frame. With the default open access, anyone messaging the bot can publish photos and receive replies to their own photos.
 
 ## Development
 
@@ -18,7 +18,7 @@ Use Bun 1.4.4 or compatible and FFmpeg with libopus (included in the Docker imag
 
 **An empty TELEGRAM_ALLOWED_USER_IDS allows anyone in a private chat to publish photos and see frame status.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
 
-Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames and /status show last check-in, battery when reported and whether the frame decoded the latest image. Loaded means decoded by the scene, without physical panel confirmation. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
+Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames shows last check-in, battery when reported and whether the frame decoded the latest image. “Latest photo received” means the scene decoded the image. It cannot confirm the physical panel refresh. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
 
 Run `bun run check` and `bun test` (requires curl). Tests simulate Telegram and frame APIs without contacting Telegram or changing your database.
 
@@ -82,7 +82,7 @@ set deep_sleep_on_battery 0
 set deep_sleep 1
 ```
 
-4. Verify clock synchronization and the next wake time in device logs. FrameOS uses interval timing until its clock synchronizes. Tap to request an extra refresh. Check a photo appears, repeat with Wi-Fi off, then restore Wi-Fi and confirm /status catches up. Verify the next scheduled wake on battery. Leave the scene selected for scheduled delivery. Repeat with each device's own JSON.
+4. Verify clock synchronization and the next wake time in device logs. FrameOS uses interval timing until its clock synchronizes. Tap to request an extra refresh. Check a photo appears, repeat with Wi-Fi off, then restore Wi-Fi and confirm /frames catches up. Verify the next scheduled wake on battery. Leave the scene selected for scheduled delivery. Repeat with each device's own JSON.
 
 Only outbound HTTPS from the frame is needed after setup. Never expose its local admin API to the internet.
 
