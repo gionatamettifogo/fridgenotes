@@ -7,7 +7,10 @@ const service = new Service(
   process.env.DATABASE_PATH || "./data/fridgenotes.db",
 );
 if (action === "list") console.table(service.frames());
-else if (action === "rename") {
+else if (action === "adopt-legacy") {
+  service.pairing.adoptLegacy();
+  console.log("Legacy frames and photos assigned to their single source chat.");
+} else if (action === "rename") {
   if (!name || !service.rename(name, process.argv.slice(4).join(" ")))
     throw Error("Use bun run frame rename ID New name (up to 48 characters)");
   console.table(service.frames());

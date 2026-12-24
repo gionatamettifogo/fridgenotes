@@ -182,7 +182,8 @@ export function onEvent(app, context) {
   }
   // Portrait coordinates are 480 pixels wide. Leave the middle for sync.
   const x = context?.event === "tap" ? context.payload?.x : undefined;
-  const sideTap = typeof x === "number" && (x < 160 || x >= 320);
+  const sideTap =
+    typeof x === "number" && (x < 160 || x >= 320) && catalog().selected;
   if (sideTap || context?.event === "swipe" || context?.event === "button") {
     const { direction, label, action } = context.payload;
     let step;
@@ -250,6 +251,72 @@ export function get(app) {
   return view;
 }
 
+// Do not request a ticket until both indexed and orphaned files are gone.
+function pairingScreen(state, challenge, request) {
+  const paths = state.ids.map(name);
+  const empty = { ids: [], selected: null, confirmed: state.confirmed };
+  for (const field of Object.keys(state)) delete state[field];
+  Object.assign(state, empty);
+  try {
+    const list = () => {
+      const files = frameos.listAssets("scenes/notes", {
+        strict: true,
+        shallow: true,
+      });
+      if (!Array.isArray(files)) throw Error("Storage unavailable");
+      return files.filter((p) =>
+        /^scenes\/notes\/(?:[0-9]+\.png|r\.wav)$/.test(p),
+      );
+    };
+    for (const path of [...paths, clip, ...list()]) {
+      if (frameos.assetExists(path) && !frameos.deleteAsset(path))
+        throw Error("Delete failed");
+    }
+    if (list().length) throw Error("Gallery still present");
+    const previous = frameos.readAsset(folder + "index.json", { text: true });
+    if (previous !== JSON.stringify(state)) save(state);
+  } catch (_) {
+    return message(
+      "Clear failed",
+      "Check storage and tap again.",
+      "Keep this frame until cleared.",
+    );
+  }
+  try {
+    const { code, bot } = JSON.parse(
+      request("pair", { method: "POST", body: JSON.stringify({ challenge }) })
+        .body,
+    );
+    if (!/^\d{6}$/.test(code) || !/^\w{1,32}$/.test(bot))
+      throw Error("Invalid code");
+    if (revision && state.confirmed !== revision) {
+      request("installed", {
+        method: "POST",
+        body: JSON.stringify({ revision }),
+      });
+      state.confirmed = revision;
+      save(state);
+    }
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="800">
+      <rect width="480" height="800" fill="white"/>
+      <g text-anchor="middle" fill="black">
+      <text x="240" y="146" font-size="24">FRIDGE NOTES</text>
+      <text x="240" y="242" font-size="32">Connect this frame</text>
+      <text x="240" y="316" font-size="20">In a Telegram chat with</text>
+      <text x="240" y="356" font-size="22">@${bot}</text>
+      <text x="240" y="449" font-size="48">/pair ${code}</text>
+      <text x="240" y="529" font-size="20">Code expires after 15 minutes</text>
+      <text x="240" y="580" font-size="20">Tap to refresh or finish pairing</text>
+      </g></svg>`;
+  } catch (_) {
+    return message(
+      "Connect this frame",
+      "Tap to check pairing.",
+      "Wi-Fi required",
+    );
+  }
+}
+
 function renderView(app, state) {
   if (pendingLike) {
     const id = pendingLike;
@@ -304,7 +371,8 @@ function renderView(app, state) {
   }
   let current = null;
   try {
-    const { version, photos } = JSON.parse(request("latest").body);
+    const { version, photos, challenge } = JSON.parse(request("latest").body);
+    if (challenge) return pairingScreen(state, challenge, request);
     const wanted = photos.map((p) => p.id);
     const replyIds = photos.filter((p) => p.canReply).map((p) => p.id);
     // Keep names as data only, separate from the displayed image and voice routing.

@@ -1,7 +1,7 @@
 import { router, hookPath } from "./webhook";
 import { accessPolicy } from "./access";
 import { Bot } from "grammy";
-import { configure } from "./bot";
+import { configure, commands } from "./bot";
 import { Service } from "./service";
 
 const token = process.env.TELEGRAM_BOT_TOKEN;
@@ -18,6 +18,15 @@ if (
     !/^[a-zA-Z0-9_-]{32,256}$/.test(secret))
 )
   throw Error("Check webhook credentials and HTTPS origin");
+if (bot) {
+  try {
+    await bot.init();
+    if (bot.botInfo.username) service.botName = bot.botInfo.username;
+    await bot.api.setMyCommands(commands);
+  } catch {
+    console.warn("Could not initialize Telegram command menu");
+  }
+}
 const server = Bun.serve({
   port: Number(process.env.PORT || 3000),
   hostname: "0.0.0.0",
@@ -36,7 +45,7 @@ else if (secret) {
     await bot.api.setWebhook(process.env.PUBLIC_BASE_URL + hookPath, {
       secret_token: secret,
       max_connections: 1,
-      allowed_updates: ["message"],
+      allowed_updates: ["message", "my_chat_member"],
     });
     console.log("Telegram webhook registered");
   } catch {
@@ -45,7 +54,10 @@ else if (secret) {
   }
 } else {
   bot
-    .start({ onStart: (me) => console.log("Polling @" + me.username) })
+    .start({
+      allowed_updates: ["message", "my_chat_member"],
+      onStart: (me) => console.log("Polling @" + me.username),
+    })
     .catch(() => {
       console.error(
         "Telegram polling stopped. Check token and bot configuration.",

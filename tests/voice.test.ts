@@ -38,8 +38,8 @@ test("a full minute fits the frame upload and converts to Ogg Opus", async () =>
 
 test("rename and reply to a previous photo use server metadata, never client-supplied chat or frame", async () => {
   const svc = new Service();
-  const key = svc.register("Kitchen");
-  const old = svc.publish(Buffer.from("legacy"));
+  const key = svc.register("Kitchen", 4321);
+  const old = svc.publish(Buffer.from("legacy"), undefined, 4321);
   const id = svc.publish(Buffer.from("mine"), { chatId: 4321, messageId: 20 });
   svc.publish(Buffer.from("other"), { chatId: 9999, messageId: 21 });
   const bot = new Bot("test");
@@ -61,7 +61,7 @@ test("rename and reply to a previous photo use server metadata, never client-sup
       date: 123,
       message_id: 7,
       from: { id: 5, is_bot: false, first_name: "Test" },
-      chat: { id: 5, type: "private", first_name: "Test" },
+      chat: { id: 4321, type: "private", first_name: "Test" },
       text: "/rename Kitchen Family room",
       entities: [{ type: "bot_command", offset: 0, length: 7 }],
     },
@@ -79,7 +79,6 @@ test("rename and reply to a previous photo use server metadata, never client-sup
   const latest = await (await call("latest")).text();
   expect(latest).not.toContain("4321");
   expect(JSON.parse(latest).photos.map((p: any) => p.canReply)).toEqual([
-    true,
     true,
     false,
   ]);
@@ -99,7 +98,8 @@ test("rename and reply to a previous photo use server metadata, never client-sup
     caption: "🎙️ Voice message from Family room",
     reply_parameters: { message_id: 20, allow_sending_without_reply: false },
   });
-  for (let n = 0; n < 36; n++) svc.publish(Buffer.from("another"));
+  for (let n = 0; n < 36; n++)
+    svc.publish(Buffer.from("another"), undefined, 4321);
   expect((await call(route, body)).status).toBe(404);
   svc.db.close();
 });

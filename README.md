@@ -10,19 +10,30 @@ Each new Telegram photo includes a snapshot of the sender’s first and last nam
 
 Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the original Telegram message for the displayed photo. All frames share the bot’s reaction. After Telegram confirms the like, a white [Lucide heart](https://lucide.dev/icons/heart) appears on the photo. Each frame remembers its own likes until the photo expires. Repeated taps keep the same heart. Tap higher in the middle to refresh. During recording any tap cancels.
 
+## Private and group galleries
+
+Each Telegram private chat, group or supergroup has an independent 36-photo gallery. A frame belongs to one chat at a time. The server uses the chat ID for routing and keeps globally unique photo IDs, so numbers may skip in an individual chat. No inbound connection to a frame is required.
+
+1. For a group, add the bot and allow it to send text, photos, voice messages and heart reactions. To receive ordinary group photos, disable group privacy for this bot using /setprivacy in BotFather. Re-add the bot if necessary. With privacy enabled, reply to the bot’s /help response with a photo. [Telegram group privacy](https://core.telegram.org/bots/features#privacy-mode)
+2. Provision each frame once. When it connects to Wi-Fi, enter the displayed command in the desired chat, for example `/pair 123456`. Use `/pair@your_bot 123456` to address one bot explicitly. Only share the code in the intended chat. Each code can be used once within 15 minutes. Tap the frame to refresh an expired code. Five failed guesses per Telegram account or 60 across the service in 15 minutes temporarily pause pairing attempts.
+3. Reply to the bot’s naming prompt, or use `/pair 123456 Living room` in one step. Tap the frame to sync. Repeat with each additional frame. Photos are accepted when at least one frame is paired. The bot ignores ordinary group conversation. All allowed members can publish, rename, pair and disconnect frames in that chat.
+4. To transfer a frame, send `/unpair Living room` in the old chat. That immediately cuts off server access to that gallery. An offline frame can still display cached photos. Tap it online and **wait for the pairing screen** before handing it over. The app removes cached photos, sender names, likes and the recording file before requesting a fresh code. This is file deletion, not a secure flash erase. Removing the bot from a group disconnects its frames when Telegram delivers the membership change. Gallery history stays with the chat.
+
+For an upgrade from a shared gallery, back up SQLite and stop the old server first. Before starting the updated server, run `bun run frame adopt-legacy` **only** if all old devices and photos belong to the same chat. This requires exactly one recorded source chat and includes photos without source information. Otherwise leave old photos unassigned and pair frames individually. Upgrade the frame scene to 2.5.0 or later before transferring devices.
+
 ## Voice replies and names
 
-On a photo received after voice support was installed, press the AI button briefly to start recording. Press it again to send a voice reply to the original photo in the sender's private Telegram chat. Tap the screen to cancel. A long press remains reserved for FrameOS voice chat. At 60 seconds recording stops. Press AI within 30 seconds to send or the take is discarded. The frame keeps the selected photo fixed while recording. Older photos without a saved Telegram message cannot receive replies.
+On a photo received after voice support was installed, press the AI button briefly to start recording. Press it again to send a voice reply to the original photo in the originating Telegram chat. Tap the screen to cancel. A long press remains reserved for FrameOS voice chat. At 60 seconds recording stops. Press AI within 30 seconds to send or the take is discarded. The frame keeps the selected photo fixed while recording. Older photos without a saved Telegram message cannot receive replies.
 
 The scene requests microphone and asset write access. It writes a temporary WAV in its gallery folder and deletes it on cancellation or after the upload attempt. The service uses FFmpeg to convert it to Ogg Opus in memory and sends it with the frame name as a caption. Telegram retains sent messages. The frame gets a reply eligibility flag, never Telegram chat or message IDs. The server removes those IDs when the photo leaves the gallery.
 
-Use `/frames` to see current names and delivery. Send `/rename Kitchen Family room`, then `/rename "Family room" Lounge`. Names must be unique. Server operators can still use the stable ID with `bun run frame rename Kitchen "Family room"`. No credential or firmware changes are needed. Anyone allowed to publish can rename any frame. With the default open access, anyone messaging the bot can publish photos and receive replies to their own photos.
+Use `/frames` to see current names and delivery. Send `/rename Kitchen Family room`, then `/rename "Family room" Lounge`. Names must be unique within the chat. Server operators can still use the stable ID with `bun run frame rename Kitchen "Family room"`. No credential or firmware changes are needed. Only frames paired to the current chat appear in Telegram.
 
 ## Development
 
 Use Bun 1.4.4 or compatible and FFmpeg with libopus (included in the Docker image). Run `bun install --frozen-lockfile`. On a fresh checkout copy .env.example to .env and keep it private. Set TELEGRAM_BOT_TOKEN, then run `bun run start`. Only one process should poll the bot. Without a token the HTTP service still runs.
 
-**An empty TELEGRAM_ALLOWED_USER_IDS allows anyone in a private chat to publish photos and see frame status.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
+**An empty TELEGRAM_ALLOWED_USER_IDS allows people to manage and publish to frames in their own chats.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
 
 Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames shows the last confirmed app version when available, last check-in, battery when reported and whether the frame decoded the latest image. “Latest photo received” means the scene decoded the image. It cannot confirm the physical panel refresh. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
 
@@ -46,8 +57,9 @@ A single application instance handles both protocols. The tunnel connector and a
 | Route | Authorization | Purpose |
 | --- | --- | --- |
 | GET /healthz | Public | Basic process liveness |
-| POST /telegram/webhook | Telegram secret header | Private-chat messages, serialized with duplicate suppression |
-| GET /api/v1/latest | Device bearer credential | Record check-in and return the newest-first gallery |
+| POST /telegram/webhook | Telegram secret header | Private and group messages and membership changes, serialized with duplicate suppression |
+| POST /api/v1/pair | Unpaired frame credential and current challenge | Issue a temporary code after cache cleanup |
+| GET /api/v1/latest | Device bearer credential | Return this frame’s gallery or a cleanup challenge |
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
 | POST /api/v1/photos/{version}/like | Device bearer credential | React to the original Telegram message |
 | POST /api/v1/photos/{version}/voice | Device bearer credential | Send a WAV voice reply for the selected photo |

@@ -1,3 +1,4 @@
+import { Pairing } from "./pairing";
 import { Updates } from "./updates";
 import {
   EncodingError,
@@ -24,6 +25,8 @@ type Frame = {
 export class Service {
   db: Database;
   updates: Updates;
+  pairing: Pairing;
+  botName = "fridgenotes_bot";
   voice?: VoiceSender;
   like?: (source: Source) => Promise<void>;
   private sending = new Set<string>();
@@ -54,22 +57,30 @@ export class Service {
         chat INTEGER NOT NULL, message INTEGER NOT NULL
       );
     `);
+    this.pairing = new Pairing(this.db);
     this.updates = new Updates(this.db, dirname(path));
   }
-  register(name: string) {
-    if (this.frames().some((f) => f.name.toLowerCase() === name.toLowerCase()))
+  register(name: string, gallery: number | null = null) {
+    if (this.frames().some((f) => f.id.toLowerCase() === name.toLowerCase()))
       throw Error("Frame name already in use");
     const key = randomBytes(32).toString("hex");
-    this.db.run("INSERT INTO frames(name,digest) VALUES(?,?)", [
+    this.db.run("INSERT INTO frames(name,digest,gallery) VALUES(?,?,?)", [
       name,
       hash(key),
+      gallery,
     ]);
     return key;
   }
-  rename(id: string, label: string) {
+  rename(id: string, label: string, chat?: number) {
+    const owner = this.db
+      .query<{ gallery: number | null }, [string]>(
+        "SELECT gallery FROM frames WHERE name=?",
+      )
+      .get(id);
+    if (!owner || (chat !== undefined && owner.gallery !== chat)) return false;
     label = label.trim().replace(/\s+/gu, " ");
     if (
-      this.frames().some(
+      this.frames(owner.gallery).some(
         (f) => f.id !== id && f.name.toLowerCase() === label.toLowerCase(),
       )
     )
@@ -83,27 +94,34 @@ export class Service {
       ).changes === 1
     );
   }
-  frames() {
+  frames(chat?: number | null) {
     return this.db
-      .query<Frame, []>(
-        "SELECT name AS id,COALESCE(label,name) AS name,seen,battery,ack,json_extract(good,'$.version') AS version FROM frames LEFT JOIN labels ON labels.frame=name LEFT JOIN devices ON devices.frame=name ORDER BY frames.name",
+      .query<Frame, [number, number | null]>(
+        "SELECT name AS id,COALESCE(label,name) AS name,seen,battery,ack,json_extract(good,'$.version') AS version FROM frames LEFT JOIN labels ON labels.frame=name LEFT JOIN devices ON devices.frame=name WHERE ? OR gallery IS ? ORDER BY frames.name",
       )
-      .all();
+      .all(Number(chat === undefined), chat ?? null);
   }
-  latest() {
+  latest(chat?: number) {
     return (
       this.db
-        .query<{ id: number }, []>(
-          "SELECT id FROM photos ORDER BY id DESC LIMIT 1",
+        .query<{ id: number }, [number, number]>(
+          "SELECT id FROM photos WHERE ? OR gallery=? ORDER BY id DESC LIMIT 1",
         )
-        .get()?.id ?? null
+        .get(Number(chat === undefined), chat ?? 0)?.id ?? null
     );
   }
-  publish(photo: Buffer, source?: Source & { sender?: string }) {
+  publish(
+    photo: Buffer,
+    source?: Source & { sender?: string },
+    gallery = source?.chatId ?? 0,
+  ) {
+    if (source && gallery !== source.chatId) throw Error("Chat mismatch");
     return this.db.transaction(() => {
       const id = Number(
-        this.db.run("INSERT INTO photos(content) VALUES(?)", [photo])
-          .lastInsertRowid,
+        this.db.run("INSERT INTO photos(content,gallery) VALUES(?,?)", [
+          photo,
+          gallery,
+        ]).lastInsertRowid,
       );
       if (source)
         this.db.run("INSERT INTO sources VALUES (?,?,?)", [
@@ -117,7 +135,10 @@ export class Service {
           id,
           Array.from(sender).slice(0, 128).join(""),
         ]);
-      this.db.run("DELETE FROM photos WHERE id <= ?", [id - 36]);
+      this.db.run(
+        "DELETE FROM photos WHERE id IN (SELECT id FROM photos WHERE gallery=? ORDER BY id DESC LIMIT -1 OFFSET 36)",
+        [gallery],
+      );
       return id;
     })();
   }
@@ -131,25 +152,44 @@ export class Service {
     const digest = key && hash(key);
     if (path.startsWith("/api/frames/"))
       return this.updates.handle(req, path, digest);
-    if (
-      !digest ||
-      !this.db.query("SELECT 1 FROM frames WHERE digest=?").get(digest)
-    )
+    const device =
+      digest &&
+      this.db
+        .query<{ name: string; gallery: number | null }, [string]>(
+          "SELECT name,gallery FROM frames WHERE digest=?",
+        )
+        .get(digest);
+    if (!digest || !device || !key)
       return reply({ error: "Unauthorized" }, 401);
+    const gallery = device.gallery;
+    if (path === "/api/v1/pair" && req.method === "POST") {
+      const body = await req.json().catch(() => null);
+      const code = this.pairing.issue(device.name, key, body?.challenge);
+      return code
+        ? reply({ code, bot: this.botName })
+        : reply({ error: "Check pairing status" }, 409);
+    }
+    if (gallery === null && path === "/api/v1/latest" && req.method === "GET")
+      return reply({
+        photos: [],
+        version: null,
+        challenge: this.pairing.challenge(device.name),
+      });
     if (path === "/api/v1/installed" && req.method === "POST") {
       const body = await req.json().catch(() => null);
       return this.updates.confirm(digest, body?.revision)
         ? reply({ ok: true })
         : reply({ error: "Unknown revision" }, 409);
     }
+    if (gallery === null) return reply({ error: "Unpaired" }, 403);
     const replyPath = path.match(/^\/api\/v1\/photos\/([0-9]+)\/(voice|like)$/);
     if (replyPath && req.method === "POST") {
       const id = Number(replyPath[1]);
       const target = this.db
-        .query<Source, [number]>(
-          "SELECT chat AS chatId,message AS messageId FROM sources WHERE photo=?",
+        .query<Source, [number, number, number]>(
+          "SELECT chat AS chatId,message AS messageId FROM sources JOIN photos ON photo=id WHERE photo=? AND gallery=? AND chat=?",
         )
-        .get(id);
+        .get(id, gallery, gallery);
       if (!target)
         return reply({ error: "Photo unavailable for replies" }, 404);
       if (replyPath[2] === "like") {
@@ -171,6 +211,12 @@ export class Service {
       const body = (await req.json().catch(() => null)) as {
         audio?: string;
       } | null;
+      if (
+        !this.db
+          .query("SELECT 1 FROM frames WHERE digest=? AND gallery=?")
+          .get(digest, gallery)
+      )
+        return reply({ error: "Unpaired" }, 403);
       if (typeof body?.audio !== "string")
         return reply({ error: "Expected audio" }, 400);
       const wav = Buffer.from(body.audio, "base64");
@@ -206,10 +252,13 @@ export class Service {
         [Date.now(), level, digest],
       );
       const photos = this.db
-        .query<{ id: number; canReply: number; sender: string | null }, []>(
-          "SELECT id, sources.photo IS NOT NULL AS canReply, sender FROM photos LEFT JOIN sources ON sources.photo=id LEFT JOIN senders ON senders.photo=id ORDER BY id DESC LIMIT 36",
+        .query<
+          { id: number; canReply: number; sender: string | null },
+          [number]
+        >(
+          "SELECT id, sources.photo IS NOT NULL AS canReply, sender FROM photos LEFT JOIN sources ON sources.photo=id LEFT JOIN senders ON senders.photo=id WHERE gallery=? ORDER BY id DESC LIMIT 36",
         )
-        .all()
+        .all(gallery)
         .map((row) => ({
           id: row.id,
           name: fileName(row.id),
@@ -221,10 +270,10 @@ export class Service {
     const match = path.match(/^\/api\/v1\/photos\/(\d+)(?:\.png)?$/);
     if (match && req.method === "GET") {
       const row = this.db
-        .query<{ content: Uint8Array }, [string]>(
-          "SELECT content FROM photos WHERE id=?",
+        .query<{ content: Uint8Array }, [string, number]>(
+          "SELECT content FROM photos WHERE id=? AND gallery=?",
         )
-        .get(match[1]);
+        .get(match[1], gallery);
       return row
         ? reply({
             name: fileName(Number(match[1])),
@@ -237,9 +286,13 @@ export class Service {
         version?: number;
       } | null;
       const id = body?.version;
-      if (!id || id !== this.latest())
+      if (!id || id !== this.latest(gallery))
         return reply({ error: "Invalid or superseded version" }, 409);
-      this.db.run("UPDATE frames SET ack=? WHERE digest=?", [id, digest]);
+      this.db.run("UPDATE frames SET ack=? WHERE digest=? AND gallery=?", [
+        id,
+        digest,
+        gallery,
+      ]);
       return reply({ ok: true });
     }
     return reply({ error: "Unknown route" }, 404);

@@ -38,14 +38,14 @@ export function frameSummary(
   ].join("\n\n");
 }
 
-export function renameFrame(service: Service, args: string) {
+export function renameFrame(service: Service, args: string, chat?: number) {
   const input = args.trim().replace(/\s+/gu, " ");
   const hint =
     'Use /rename Kitchen Family room. For a name with spaces, try /rename "Family room" Lounge.';
   if (!input) return hint;
   const quoted = input.match(/^"([^"]+)" (.+)$/);
   const matches = service
-    .frames()
+    .frames(chat)
     .filter((f) =>
       quoted
         ? f.name.toLowerCase() === quoted[1].toLowerCase()
@@ -56,7 +56,7 @@ export function renameFrame(service: Service, args: string) {
   const frame = matches[0];
   if (!frame) return "Check the current name in /frames. " + hint;
   const label = quoted ? quoted[2] : input.slice(frame.name.length + 1);
-  if (!service.rename(frame.id, label))
+  if (!service.rename(frame.id, label, chat))
     return "Choose a unique name of up to 48 characters.";
   return `Renamed ${frame.name} to ${label}.`;
 }

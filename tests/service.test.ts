@@ -26,7 +26,7 @@ test("portrait photos fill the panel, metadata stripped, invalid inputs rejected
 
 test("three independent frames, newest wins and old acknowledgments are rejected", async () => {
   const svc = new Service();
-  const keys = ["one", "two", "three"].map((name) => svc.register(name));
+  const keys = ["one", "two", "three"].map((name) => svc.register(name, 0));
   const call = (key: string, path = "latest", version?: number) =>
     svc.handle(
       new Request("https://example.org/api/v1/" + path, {
@@ -60,7 +60,7 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
   const dir = mkdtempSync(join(tmpdir(), "fridge-test-"));
   const path = join(dir, "test.db");
   const svc = new Service(path);
-  const key = svc.register("home");
+  const key = svc.register("home", 71);
   const child = Bun.spawn(["bun", "src/main.ts"], {
     env: {
       ...process.env,
@@ -135,9 +135,9 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(downloads).toBe(1);
     expect(index().senders).toEqual({ 1: "Sender 🌻" });
     expect(JSON.stringify(index())).not.toContain("chatId");
-    svc.publish(Buffer.from("two"));
-    svc.publish(Buffer.from("three"));
-    const latest = svc.publish(Buffer.from("next"));
+    svc.publish(Buffer.from("two"), undefined, 71);
+    svc.publish(Buffer.from("three"), undefined, 71);
+    const latest = svc.publish(Buffer.from("next"), undefined, 71);
     broken = true;
     expect(wake()).toBe(old);
     expect(svc.frames()[0].ack).toBe(id);
@@ -179,7 +179,8 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(swipe("right")).toBe(Buffer.from("two").toString("base64"));
     expect(swipe("left")).toBe(Buffer.from("three").toString("base64"));
     expect(wake()).toBe(Buffer.from("three").toString("base64"));
-    for (let i = 5; i <= 40; i++) svc.publish(Buffer.from(String(i)));
+    for (let i = 5; i <= 40; i++)
+      svc.publish(Buffer.from(String(i)), undefined, 71);
     expect(wake()).toBe(Buffer.from("40").toString("base64"));
     expect(files.has("scenes/notes/00004.png")).toBeFalse();
     expect(files.has("scenes/notes/00005.png")).toBeTrue();
@@ -205,7 +206,7 @@ import { configure } from "../src/bot";
 test("Telegram only publishes authorized private messages and reports pending devices", async () => {
   const service = new Service();
   for (const name of ["Home", "Grandparents", "Kitchen"])
-    service.register(name);
+    service.register(name, 10);
   const bytes = await sharp({
     create: { width: 40, height: 30, channels: 4, background: "transparent" },
   })
@@ -418,7 +419,7 @@ test("low battery overlays offline photos and notices only at 0–15%", () => {
     expect(get({ frame: { batteryPercent }, log: () => {} })).toBe(photo);
   }
   expect(draws).toHaveLength(2);
-  expect(draws[0]).toContain('translate(192 619.5) scale(4)');
+  expect(draws[0]).toContain("translate(192 619.5) scale(4)");
   expect(draws[0]).toContain('fill="white" stroke="black"');
   expect(draws[0].match(/<rect/g)).toHaveLength(1);
   expect(draws[0]).toContain('d="M22 14v-4"');
@@ -433,7 +434,7 @@ test("low battery overlays offline photos and notices only at 0–15%", () => {
 
 test("bottom center likes the displayed photo using only its stored Telegram destination", async () => {
   const svc = new Service();
-  const key = svc.register("Room");
+  const key = svc.register("Room", 13);
   const id = svc.publish(Buffer.from("first"), { chatId: 13, messageId: 77 });
   svc.publish(Buffer.from("newer"), { chatId: 14, messageId: 78 });
   const bot = new Bot("test");
