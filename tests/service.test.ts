@@ -477,9 +477,12 @@ test("bottom center likes the displayed photo using only its stored Telegram des
   expect(draws).toHaveLength(1);
   tap(80, 400);
   expect(draws[1]).toBe(draws[0]);
-  tap(240, 700, 10);
-  expect(draws[2]).toContain(draws[0]);
-  expect(draws[2]).toContain("<rect");
+  tap(240, 700, 15);
+  expect(draws[2]).not.toContain(draws[0]);
+  expect(draws[2]).toContain('d="M22 14v-4"');
+  tap(400, 400, 16);
+  tap(80, 400, 16);
+  expect(draws[3]).toBe(draws[0]);
   expect(JSON.parse(index).liked).toEqual([1]);
   expect(requests).toEqual(
     Array(2).fill("https://example.org/api/v1/photos/1/like"),

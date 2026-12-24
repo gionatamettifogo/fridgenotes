@@ -245,15 +245,8 @@ export function get(app) {
     typeof level === "number" && level >= 0 && level <= batteryThreshold;
   if (typeof view === "string")
     return low ? view.replace("</svg>", lowBatteryIcon + "</svg>") : view;
-  const liked = state.liked?.includes(state.selected);
-  if (liked && low) {
-    frameos.draw(
-      view,
-      `<g transform="translate(-56 0)">${lowBatteryIcon}</g><g transform="translate(56 0)">${heartIcon}</g>`,
-    );
-  } else if (liked || low) {
-    frameos.draw(view, liked ? heartIcon : lowBatteryIcon);
-  }
+  if (low) frameos.draw(view, lowBatteryIcon);
+  else if (state.liked?.includes(state.selected)) frameos.draw(view, heartIcon);
   return view;
 }
 
