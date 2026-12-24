@@ -418,7 +418,10 @@ test("low battery overlays offline photos and notices only at 0–15%", () => {
     expect(get({ frame: { batteryPercent }, log: () => {} })).toBe(photo);
   }
   expect(draws).toHaveLength(2);
-  expect(draws[0]).toContain('x="153" y="580"');
+  expect(draws[0]).toContain('translate(192 619.5) scale(4)');
+  expect(draws[0]).toContain('fill="white" stroke="black"');
+  expect(draws[0].match(/<rect/g)).toHaveLength(1);
+  expect(draws[0]).toContain('d="M22 14v-4"');
   cached = false;
   expect(get({ frame: { batteryPercent: 15 }, log: () => {} })).toContain(
     draws[0],

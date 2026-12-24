@@ -224,20 +224,14 @@ export function onEvent(app, context) {
 }
 
 // Center the warning at (240, 667), halfway down the lower third.
-// Scaled from https://lucide.dev/icons/plug-zap and https://lucide.dev/icons/heart
+// Scaled from https://lucide.dev/icons/battery and https://lucide.dev/icons/heart
 // Copyright (c) 2026 Lucide Icons and Contributors (ISC)
 // Permission to use, copy, modify, and/or distribute this software for any
 // purpose with or without fee is hereby granted, provided that the above
 // copyright notice and this permission notice appear in all copies.
-const lowBatteryIcon = `<g>
-  <rect x="153" y="580" width="174" height="174" rx="32" fill="white"/>
-  <g transform="translate(163 579.5) scale(7)" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/>
-    <path d="m2 22 3-3"/>
-    <path d="M7.5 13.5 10 11"/>
-    <path d="M10.5 16.5 13 14"/>
-    <path d="m18 3-4 4h6l-4 4"/>
-  </g>
+const lowBatteryIcon = `<g transform="translate(192 619.5) scale(4)" fill="white" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+  <path d="M22 14v-4"/>
+  <rect x="2" y="6" width="16" height="12" rx="2"/>
 </g>`;
 
 const heartIcon = `<path transform="translate(192 617.5) scale(4)" fill="white" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
@@ -255,7 +249,7 @@ export function get(app) {
   if (liked && low) {
     frameos.draw(
       view,
-      `<g transform="translate(-100 0)">${lowBatteryIcon}</g><g transform="translate(100 0)">${heartIcon}</g>`,
+      `<g transform="translate(-56 0)">${lowBatteryIcon}</g><g transform="translate(56 0)">${heartIcon}</g>`,
     );
   } else if (liked || low) {
     frameos.draw(view, liked ? heartIcon : lowBatteryIcon);

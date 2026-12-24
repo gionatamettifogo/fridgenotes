@@ -4,7 +4,7 @@ Each frame keeps the 36 newest photos in internal flash. The server assigns incr
 
 Tap the left third, press UP or swipe right for an older photo. Tap the right third, press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
-At 15% battery or lower, a large [Lucide plug-zap](https://lucide.dev/icons/plug-zap) symbol appears over the lower third of the screen. The frame checks its own battery on each render, including offline browsing. The warning clears on the first render above 15%. Sleeping frames keep their normal wake schedule.
+At 15% battery or lower, a white [Lucide battery](https://lucide.dev/icons/battery) with a black outline appears in the center of the lower third. On liked photos the two icons sit side by side. The frame checks its own battery on each render, including offline browsing. The warning clears on the first render above 15%. Sleeping frames keep their normal wake schedule.
 
 Each new Telegram photo includes a snapshot of the sender’s first and last name when available, limited to 128 characters. Every registered frame gets the name in the gallery manifest and caches it by photo ID in `index.json`. It stays off the display. The name expires with the photo on the server and on the next successful gallery sync. Earlier photos can lack names. Telegram chat and message IDs for voice replies stay on the server. Treat cached devices and backups as private.
 
