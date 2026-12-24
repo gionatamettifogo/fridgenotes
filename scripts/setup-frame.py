@@ -63,7 +63,7 @@ with port:
         # The Sticky preset points scene assets at the microSD slot even when empty.
         setting("assets_sd", "0")
         setting("auto_rotate", "0")
-        setting("rotate", "90")
+        setting("rotate", "270")
         setting("admin_user", "admin")
         setting("admin_pass", password_file.read_text().strip())
         setting("admin_auth", "1")
