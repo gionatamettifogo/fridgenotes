@@ -1,0 +1,18 @@
+services:
+  fridgenotes:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PORT: "38123"
+      DATABASE_PATH: /app/data/fridgenotes.db
+    volumes:
+      - ./data:/app/data
+    networks:
+      - tunnel
+    expose:
+      - "38123"
+networks:
+  tunnel:
+    external: true
+    name: ${TUNNEL_NETWORK:-proxy}

@@ -1,0 +1,7 @@
+*
+!package.json
+!bun.lock
+!scenes
+!scenes/**
+!src
+!src/**
