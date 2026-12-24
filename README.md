@@ -4,9 +4,17 @@ Each frame keeps the 36 newest photos in internal flash. The server assigns incr
 
 Press UP or swipe right for an older photo. Press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
+## Voice replies and names
+
+On a photo received after voice support was installed, press the AI button briefly to start recording. Press it again to send a voice reply to the original photo in the sender's private Telegram chat. Tap the screen to cancel. A long press remains reserved for FrameOS voice chat. At 60 seconds recording stops. Press AI within 30 seconds to send or the take is discarded. The frame keeps the selected photo fixed while recording. Older photos without a saved Telegram message cannot receive replies.
+
+The scene requests microphone and asset write access. It writes a temporary WAV in its gallery folder and deletes it on cancellation or after the upload attempt. The service uses FFmpeg to convert it to Ogg Opus in memory and sends it with the frame name as a caption. Telegram retains sent messages. The frame gets a reply eligibility flag, never Telegram chat or message IDs. The server removes those IDs when the photo leaves the gallery.
+
+Use `/frames` to see stable IDs and display names. Send `/rename Kitchen Family room` or run `bun run frame rename Kitchen "Family room"` on the server. Kitchen remains the ID for future commands. No credential or firmware changes are needed. Anyone allowed to publish can rename any frame. With the default open access, anyone messaging the bot can publish photos and receive replies to their own photos.
+
 ## Development
 
-Use Bun 1.4.4 or compatible. Run `bun install --frozen-lockfile`. On a fresh checkout copy .env.example to .env and keep it private. Set TELEGRAM_BOT_TOKEN, then run `bun run start`. Only one process should poll the bot. Without a token the HTTP service still runs.
+Use Bun 1.4.4 or compatible and FFmpeg with libopus (included in the Docker image). Run `bun install --frozen-lockfile`. On a fresh checkout copy .env.example to .env and keep it private. Set TELEGRAM_BOT_TOKEN, then run `bun run start`. Only one process should poll the bot. Without a token the HTTP service still runs.
 
 **An empty TELEGRAM_ALLOWED_USER_IDS allows anyone in a private chat to publish photos and see frame status.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
 
@@ -34,6 +42,7 @@ A single application instance handles both protocols. The tunnel connector and a
 | POST /telegram/webhook | Telegram secret header | Private-chat messages, serialized with duplicate suppression |
 | GET /api/v1/latest | Device bearer credential | Record check-in and return the newest-first gallery |
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
+| POST /api/v1/photos/{version}/voice | Device bearer credential | Send a WAV voice reply for the selected photo |
 | POST /api/v1/ack | Device bearer credential | Record decoded version |
 
 ## Always-on deployment

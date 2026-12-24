@@ -1,19 +1,124 @@
 // FrameOS QuickJS. The provisioning CLI embeds this device's origin and key.
 // Files and selection survive deep sleep. Only a swipe bypasses network sync.
 let browsing = false;
+// The ESP32 recorder writes to the assets root. Use the same explicit directory
+// for the gallery and voice uploads so existing photos stay in place.
+const folder = "scenes/notes/";
+const clip = folder + "r.wav";
+const recordKey = "reply";
+let voice = null;
+let notice = "";
+function discardClip() {
+  try {
+    frameos.deleteAsset(clip);
+  } catch (_) {}
+}
+function stopClip() {
+  try {
+    return frameos.stopRecord(recordKey);
+  } catch (_) {
+    return null;
+  }
+}
+function cancelRecording() {
+  if (voice) stopClip();
+  voice = null;
+  discardClip();
+}
+function message(title, detail, footer) {
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="800">
+    <rect width="480" height="800" fill="white"/>
+    <g text-anchor="middle" fill="black">
+      <text x="240" y="215" font-size="24">FRIDGE NOTES</text>
+      <text x="240" y="353" font-size="36">${title}</text>
+      <text x="240" y="423" font-size="21">${detail}</text>
+      <text x="240" y="650" font-size="19">${footer}</text>
+    </g>
+  </svg>`;
+}
+function voiceView() {
+  if (voice) {
+    try {
+      if (voice.send) {
+        const result = stopClip();
+        if (result?.state !== "done" || !result.bytes || result.time < 0.25)
+          throw Error("No usable recording");
+        const response = frameos.httpRequest(
+          origin + "/api/v1/photos/" + voice.id + "/voice",
+          {
+            method: "POST",
+            headers: {
+              Authorization: "Bearer " + key,
+              "Content-Type": "application/json",
+            },
+            body: '{"audio":"@WAV@"}',
+            bodyAsset: { marker: "@WAV@", path: clip },
+            timeoutMs: 30000,
+          },
+        );
+        if (response.status !== 200) throw Error("Upload failed");
+        voice = null;
+        discardClip();
+        notice = "Reply sent";
+      } else {
+        const result = frameos.record(recordKey, { to: clip, maxSeconds: 60 });
+        if (!result?.id || result.state === "error")
+          throw Error("Recorder unavailable");
+        if (result.state === "done") {
+          if (!voice.finished) voice.finished = Date.now();
+          if (Date.now() - voice.finished >= 30000) {
+            cancelRecording();
+            notice = "Reply cancelled";
+          }
+        }
+        if (voice) {
+          frameos.setNextSleep(2);
+          return message(
+            voice.finished ? "Recording stopped" : "Recording · 60s max",
+            "Press AI again to send",
+            "Tap to cancel · Photo #" + voice.id,
+          );
+        }
+      }
+    } catch (_) {
+      const sending = voice?.send;
+      cancelRecording();
+      notice = sending ? "Send not confirmed" : "Recording unavailable";
+    }
+  }
+  if (notice) {
+    const text = notice;
+    notice = "";
+    browsing = true;
+    frameos.setNextSleep(4);
+    return message(
+      text,
+      text === "No reply address" ? "Only new photos support replies." : "",
+      "Returning to your photo",
+    );
+  }
+  return null;
+}
+
 function catalog() {
   try {
-    const saved = JSON.parse(frameos.readAsset("index.json", { text: true }));
+    const saved = JSON.parse(
+      frameos.readAsset(folder + "index.json", { text: true }),
+    );
     if (Array.isArray(saved?.ids)) return saved;
   } catch (_) {}
   return { ids: [], selected: null };
 }
 function save(state) {
-  if (!frameos.writeAsset("index.json", JSON.stringify(state), { text: true }))
+  if (
+    !frameos.writeAsset(folder + "index.json", JSON.stringify(state), {
+      text: true,
+    })
+  )
     throw Error("Cannot save gallery index");
 }
 function name(id) {
-  return String(id).padStart(5, "0") + ".png";
+  return folder + String(id).padStart(5, "0") + ".png";
 }
 function image(id) {
   try {
@@ -24,11 +129,42 @@ function image(id) {
 }
 
 export function onEvent(app, context) {
+  if (context?.event === "close") {
+    cancelRecording();
+    notice = "";
+    return false;
+  }
+  const button =
+    context?.event === "button" &&
+    context.payload.action === "press" &&
+    (context.payload.label === "AI" || context.payload.role === "primary");
+  if (voice) {
+    if (context?.event === "tap") {
+      cancelRecording();
+      browsing = true;
+      return true;
+    }
+    if (button) {
+      voice.send = true;
+      return true;
+    }
+    return false;
+  }
+  if (button) {
+    const state = catalog();
+    if (!state.selected || !state.replyIds?.includes(state.selected))
+      notice = "No reply address";
+    else {
+      discardClip();
+      voice = { id: state.selected };
+    }
+    return true;
+  }
   if (context?.event === "swipe" || context?.event === "button") {
     const { direction, label, action } = context.payload;
     let step;
     if (context.event === "button") {
-      // FrameOS owns long presses, chords and the voice button.
+      // FrameOS owns long presses and chords.
       if (action !== "press" || (label !== "UP" && label !== "DOWN"))
         return false;
       step = label === "UP" ? 1 : -1;
@@ -53,6 +189,8 @@ export function onEvent(app, context) {
 }
 
 export function get(app) {
+  const panel = voiceView();
+  if (panel) return panel;
   const state = catalog();
   if (browsing) {
     browsing = false;
@@ -79,6 +217,11 @@ export function get(app) {
   try {
     const { version, photos } = JSON.parse(request("latest").body);
     const wanted = photos.map((p) => p.id);
+    const replyIds = photos.filter((p) => p.canReply).map((p) => p.id);
+    if (JSON.stringify(state.replyIds) !== JSON.stringify(replyIds)) {
+      state.replyIds = replyIds;
+      save(state);
+    }
     const start = Date.now();
     for (const id of wanted) {
       if (state.ids.includes(id)) continue;
@@ -87,7 +230,7 @@ export function get(app) {
         frameos.setNextSleep(30);
         break;
       }
-      const result = request("photos/" + name(id), {
+      const result = request("photos/" + name(id).slice(folder.length), {
         saveBase64Field: { field: "image", path: name(id) },
       });
       if (!result.saved) throw Error("Cannot store photo");

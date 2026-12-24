@@ -112,8 +112,7 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
       deleteAsset: (path: string) => files.delete(path),
       // FrameOS limits internal filenames including the scene directory and terminator.
       writeAsset: (path: string, text: string) =>
-        Buffer.byteLength(`/a/scenes/${definition.id}/${path}`) < 32 &&
-        !!files.set(path, text),
+        Buffer.byteLength(`/a/${path}`) < 32 && !!files.set(path, text),
       loadAssetImage: (path: string) => files.get(path),
     };
     const wake = () =>
@@ -153,14 +152,14 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(press("DOWN")).toBeNull();
     expect(press("UP", "longPress")).toBeNull();
     expect(press("DOWN+UP", "longPress")).toBeNull();
-    expect(press("AI")).toBeNull();
+    expect(press("AI", "longPress")).toBeNull();
     expect(press("UP")).toBe(Buffer.from("three").toString("base64"));
     expect(press("DOWN")).toBe(Buffer.from("next").toString("base64"));
     expect([...files.keys()].filter((k) => k.endsWith(".png")).sort()).toEqual([
-      "00001.png",
-      "00002.png",
-      "00003.png",
-      "00004.png",
+      "scenes/notes/00001.png",
+      "scenes/notes/00002.png",
+      "scenes/notes/00003.png",
+      "scenes/notes/00004.png",
     ]);
     expect(swipe("right")).toBe(Buffer.from("three").toString("base64"));
     expect(swipe("right")).toBe(Buffer.from("two").toString("base64"));
@@ -168,8 +167,8 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(wake()).toBe(Buffer.from("three").toString("base64"));
     for (let i = 5; i <= 40; i++) svc.publish(Buffer.from(String(i)));
     expect(wake()).toBe(Buffer.from("40").toString("base64"));
-    expect(files.has("00004.png")).toBeFalse();
-    expect(files.has("00005.png")).toBeTrue();
+    expect(files.has("scenes/notes/00004.png")).toBeFalse();
+    expect(files.has("scenes/notes/00005.png")).toBeTrue();
     expect(files.size).toBe(37);
     expect(svc.db.query("select count(*) n from photos").get()).toEqual({
       n: 36,

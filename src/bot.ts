@@ -1,3 +1,4 @@
+import { telegramVoice } from "./voice";
 import { fileName } from "./photo";
 import { Bot, InputFile } from "grammy";
 import { MAX_BYTES, prepare, Service } from "./service";
@@ -8,14 +9,24 @@ export function configure(
   allowed: (id: number) => boolean,
   download: typeof fetch = fetch,
 ) {
+  service.voice = telegramVoice(bot);
   bot.command("whoami", (ctx) => ctx.reply(String(ctx.from?.id)));
   bot.use(async (ctx, next) => {
     if (ctx.chat?.type === "private" && ctx.from && allowed(ctx.from.id))
       await next();
   });
+  bot.command("rename", (ctx) => {
+    const [id, ...words] = ctx.match.trim().split(/\s+/);
+    const label = words.join(" ");
+    if (!service.rename(id, label))
+      return ctx.reply(
+        "Use /rename ID New name (up to 48 characters). Find the ID in /frames.",
+      );
+    return ctx.reply("Renamed " + id + " to " + label + ".");
+  });
   bot.command("start", (ctx) =>
     ctx.reply(
-      "Send a JPEG, PNG or Telegram photo to all frames. /frames shows check-ins. /status shows delivery.",
+      "Send a JPEG, PNG or Telegram photo to all frames. /frames shows check-ins. /status shows delivery. Use /rename ID New name to rename a frame.",
     ),
   );
   bot.command(["frames", "status"], async (ctx) => {
@@ -24,7 +35,7 @@ export function configure(
       .frames()
       .map((f) =>
         [
-          f.name,
+          f.name === f.id ? f.name : f.name + " (" + f.id + ")",
           !id ? "Waiting" : f.ack === id ? "Loaded" : "Pending",
           f.seen ? new Date(f.seen).toISOString() : "Never checked in",
           f.battery === null ? "" : f.battery + "%",
@@ -52,7 +63,10 @@ export function configure(
       if (!res.ok || Number(res.headers.get("content-length")) > MAX_BYTES)
         throw Error();
       photo = await prepare(Buffer.from(await res.arrayBuffer()));
-      id = service.publish(photo);
+      id = service.publish(photo, {
+        chatId: ctx.chat.id,
+        messageId: ctx.message.message_id,
+      });
     } catch {
       return ctx.reply(
         "Could not publish that image. Try a JPEG or PNG up to 10 MiB and 32 megapixels.",

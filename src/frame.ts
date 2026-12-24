@@ -7,12 +7,18 @@ const service = new Service(
   process.env.DATABASE_PATH || "./data/fridgenotes.db",
 );
 if (action === "list") console.table(service.frames());
-else {
+else if (action === "rename") {
+  if (!name || !service.rename(name, process.argv.slice(4).join(" ")))
+    throw Error("Use bun run frame rename ID New name (up to 48 characters)");
+  console.table(service.frames());
+} else {
   if (
     !/^[a-zA-Z0-9_-]{1,48}$/.test(name || "") ||
     !["add", "revoke"].includes(action)
   )
-    throw Error("Usage: bun run frame list | add NAME | revoke NAME");
+    throw Error(
+      "Usage: bun run frame list | add NAME | rename ID NAME | revoke NAME",
+    );
   const file = `data/scenes/${name}.json`;
   if (action === "revoke") {
     service.db.run("DELETE FROM frames WHERE name=?", [name]);

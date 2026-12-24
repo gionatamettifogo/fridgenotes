@@ -1,3 +1,4 @@
+import { validRecording, type Source, type VoiceSender } from "./voice";
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -7,6 +8,7 @@ export { prepare, MAX_BYTES } from "./photo";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 type Frame = {
+  id: string;
   name: string;
   seen: number | null;
   battery: number | null;
@@ -14,10 +16,13 @@ type Frame = {
 };
 export class Service {
   db: Database;
+  voice?: VoiceSender;
+  private sending = new Set<string>();
   constructor(path = ":memory:") {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     this.db = new Database(path, { create: true, strict: true });
     this.db.exec(`
+      PRAGMA foreign_keys=ON;
       PRAGMA busy_timeout=5000;
       PRAGMA journal_mode=WAL;
       CREATE TABLE IF NOT EXISTS received(id INTEGER PRIMARY KEY, ts INTEGER NOT NULL);
@@ -26,6 +31,14 @@ export class Service {
       );
       CREATE TABLE IF NOT EXISTS photos(
         id INTEGER PRIMARY KEY AUTOINCREMENT, content BLOB NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS labels(
+        frame TEXT PRIMARY KEY REFERENCES frames(name) ON DELETE CASCADE,
+        label TEXT NOT NULL
+      );
+      CREATE TABLE IF NOT EXISTS sources(
+        photo INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        chat INTEGER NOT NULL, message INTEGER NOT NULL
       );
     `);
   }
@@ -37,10 +50,21 @@ export class Service {
     ]);
     return key;
   }
+  rename(id: string, label: string) {
+    label = label.trim();
+    if (!label || label.length > 48 || /[\p{Cc}\p{Cf}]/u.test(label))
+      return false;
+    return (
+      this.db.run(
+        "INSERT OR REPLACE INTO labels(frame,label) SELECT name,? FROM frames WHERE name=?",
+        [label, id],
+      ).changes === 1
+    );
+  }
   frames() {
     return this.db
       .query<Frame, []>(
-        "SELECT name,seen,battery,ack FROM frames ORDER BY name",
+        "SELECT name AS id,COALESCE(label,name) AS name,seen,battery,ack FROM frames LEFT JOIN labels ON frame=name ORDER BY frames.name",
       )
       .all();
   }
@@ -53,12 +77,18 @@ export class Service {
         .get()?.id ?? null
     );
   }
-  publish(photo: Buffer) {
+  publish(photo: Buffer, source?: Source) {
     return this.db.transaction(() => {
       const id = Number(
         this.db.run("INSERT INTO photos(content) VALUES(?)", [photo])
           .lastInsertRowid,
       );
+      if (source)
+        this.db.run("INSERT INTO sources VALUES (?,?,?)", [
+          id,
+          source.chatId,
+          source.messageId,
+        ]);
       this.db.run("DELETE FROM photos WHERE id <= ?", [id - 36]);
       return id;
     })();
@@ -76,6 +106,43 @@ export class Service {
       !this.db.query("SELECT 1 FROM frames WHERE digest=?").get(digest)
     )
       return reply({ error: "Unauthorized" }, 401);
+    const voicePath = path.match(/^\/api\/v1\/photos\/([0-9]+)\/voice$/);
+    if (voicePath && req.method === "POST") {
+      const id = Number(voicePath[1]);
+      const target = this.db
+        .query<Source, [number]>(
+          "SELECT chat AS chatId,message AS messageId FROM sources WHERE photo=?",
+        )
+        .get(id);
+      if (!target)
+        return reply({ error: "Photo unavailable for replies" }, 404);
+      if (!this.voice) return reply({ error: "Voice disabled" }, 503);
+      const frame = this.db
+        .query<{ label: string }, [string]>(
+          "SELECT COALESCE(label,name) AS label FROM frames LEFT JOIN labels ON frame=name WHERE digest=?",
+        )
+        .get(digest);
+      if (!frame) return reply({ error: "Unauthorized" }, 401);
+      const body = (await req.json().catch(() => null)) as {
+        audio?: string;
+      } | null;
+      if (typeof body?.audio !== "string")
+        return reply({ error: "Expected audio" }, 400);
+      const wav = Buffer.from(body.audio, "base64");
+      if (!validRecording(wav))
+        return reply({ error: "Invalid recording" }, 400);
+      if (this.sending.has(digest))
+        return reply({ error: "Already sending" }, 409);
+      this.sending.add(digest);
+      try {
+        await this.voice(target, frame.label, wav);
+        return reply({ ok: true });
+      } catch {
+        return reply({ error: "Voice delivery failed" }, 502);
+      } finally {
+        this.sending.delete(digest);
+      }
+    }
     if (path === "/api/v1/latest" && req.method === "GET") {
       const battery = req.headers.get("x-battery");
       const level =
@@ -85,11 +152,15 @@ export class Service {
         [Date.now(), level, digest],
       );
       const photos = this.db
-        .query<{ id: number }, []>(
-          "SELECT id FROM photos ORDER BY id DESC LIMIT 36",
+        .query<{ id: number; canReply: number }, []>(
+          "SELECT id, photo IS NOT NULL AS canReply FROM photos LEFT JOIN sources ON photo=id ORDER BY id DESC LIMIT 36",
         )
         .all()
-        .map((row) => ({ id: row.id, name: fileName(row.id) }));
+        .map((row) => ({
+          id: row.id,
+          name: fileName(row.id),
+          canReply: !!row.canReply,
+        }));
       return reply({ version: photos[0]?.id ?? null, photos, now: Date.now() });
     }
     const match = path.match(/^\/api\/v1\/photos\/(\d+)(?:\.png)?$/);
