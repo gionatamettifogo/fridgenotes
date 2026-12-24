@@ -1,4 +1,3 @@
-import { prepare } from "../src/photo";
 // Render the production scene with a simulated device and a deliberately inert QR.
 import { scene } from "../src/scene";
 import sharp from "sharp";
@@ -56,6 +55,3 @@ for (const state of ["wifi", "pair", "ready"]) {
     .png()
     .toFile("site/" + state + ".png");
 }
-
-const sample = await sharp("site/lake.svg").png().toBuffer();
-await Bun.write("site/print.png", await prepare(sample));

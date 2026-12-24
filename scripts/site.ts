@@ -4,8 +4,7 @@ const out = "dist/public/";
 rmSync(out, { recursive: true, force: true });
 
 const assets = [
-  "lake.svg",
-  "print.png",
+  "family.webp",
   "seeed.jpg",
   "pair.png",
   "wifi.png",
