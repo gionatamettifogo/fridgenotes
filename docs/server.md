@@ -103,6 +103,6 @@ Only outbound HTTPS from the frame is needed after setup. Never expose its local
 
 ## Website preview
 
-Run `bun scripts/site.ts` from the project root and open `dist/public/index.html`. The static build includes public guides and sample screens. Only publish `dist/public/`. Never serve the repository root. The website is independent of the bot server.
+Run `bun scripts/site.ts` from the project root and open `dist/public/index.html`. The static build includes public guides and sample screens. Only publish `dist/public/`. Never serve the repository root. The bot server also serves the same website at `/` and keeps the frame API authenticated. Restart the server after changing the pages. For Compose, rebuild with `docker compose up -d --build`.
 
 Run `bun scripts/screens.ts` to refresh the demo images after display changes. The example QR points to a reserved invalid domain.

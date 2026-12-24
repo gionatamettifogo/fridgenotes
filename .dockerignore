@@ -5,3 +5,10 @@
 !scenes/**
 !src
 !src/**
+!site
+!site/**
+!docs
+!docs/*.md
+!README.md
+!AGENTS.md
+!LICENSE

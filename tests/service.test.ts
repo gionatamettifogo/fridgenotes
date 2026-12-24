@@ -531,3 +531,35 @@ test("bottom center likes the displayed photo using only its stored Telegram des
   ]);
   svc.db.close();
 });
+
+test("only named website files are public and only for GET and HEAD", async () => {
+  const service = new Service();
+  const handle = router(service);
+  const get = (path: string, method = "GET") =>
+    handle(new Request("https://example.org" + path, { method }));
+  const home = await get("/?preview");
+  expect(home.headers.get("content-type")).toContain("text/html");
+  expect(await home.text()).toContain("family.webp");
+  for (const [path, type] of [
+    ["/style.css", "text/css"],
+    ["/family.webp", "image/webp"],
+    ["/docs/diy.html", "text/html"],
+  ]) {
+    const res = await get(path);
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain(type);
+    expect((await res.arrayBuffer()).byteLength).toBeGreaterThan(0);
+  }
+  expect(await (await get("/", "HEAD")).text()).toBe("");
+  for (const path of [
+    "/api/v1/latest",
+    "/.env",
+    "/data/fridgenotes.db",
+    "/docs/../src/main.ts",
+    "/docs/server.md",
+  ]) {
+    expect((await get(path)).status).toBe(401);
+  }
+  expect((await get("/", "POST")).status).toBe(401);
+  service.db.close();
+});

@@ -1,3 +1,4 @@
+import { siteResponse } from "./site";
 import { timingSafeEqual } from "node:crypto";
 import type { Bot } from "grammy";
 import type { Service } from "./service";
@@ -8,6 +9,8 @@ export function router(service: Service, bot?: Bot, secret?: string) {
   return async (req: Request) => {
     const path = new URL(req.url).pathname;
     if (path === "/healthz" && req.method === "GET") return new Response("ok");
+    const page = siteResponse(path, req.method);
+    if (page) return page;
     if (path !== hookPath) return service.handle(req);
     if (!bot || !secret || req.method !== "POST")
       return new Response(null, { status: 404 });

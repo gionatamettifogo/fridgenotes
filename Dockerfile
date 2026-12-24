@@ -5,4 +5,7 @@ COPY package.json bun.lock ./
 RUN bun install --production --frozen-lockfile
 COPY src src
 COPY scenes scenes
+COPY site site
+COPY docs docs
+COPY README.md AGENTS.md LICENSE ./
 CMD ["bun", "src/main.ts"]
