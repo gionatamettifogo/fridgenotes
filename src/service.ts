@@ -1,3 +1,4 @@
+import { Updates } from "./updates";
 import { validRecording, type Source, type VoiceSender } from "./voice";
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
@@ -13,9 +14,11 @@ type Frame = {
   seen: number | null;
   battery: number | null;
   ack: number | null;
+  version?: string | null;
 };
 export class Service {
   db: Database;
+  updates: Updates;
   voice?: VoiceSender;
   private sending = new Set<string>();
   constructor(path = ":memory:") {
@@ -41,6 +44,7 @@ export class Service {
         chat INTEGER NOT NULL, message INTEGER NOT NULL
       );
     `);
+    this.updates = new Updates(this.db, dirname(path));
   }
   register(name: string) {
     if (this.frames().some((f) => f.name.toLowerCase() === name.toLowerCase()))
@@ -72,7 +76,7 @@ export class Service {
   frames() {
     return this.db
       .query<Frame, []>(
-        "SELECT name AS id,COALESCE(label,name) AS name,seen,battery,ack FROM frames LEFT JOIN labels ON frame=name ORDER BY frames.name",
+        "SELECT name AS id,COALESCE(label,name) AS name,seen,battery,ack,json_extract(good,'$.version') AS version FROM frames LEFT JOIN labels ON labels.frame=name LEFT JOIN devices ON devices.frame=name ORDER BY frames.name",
       )
       .all();
   }
@@ -109,11 +113,19 @@ export class Service {
       .get("authorization")
       ?.match(/^Bearer ([a-f0-9]{64})$/)?.[1];
     const digest = key && hash(key);
+    if (path.startsWith("/api/frames/"))
+      return this.updates.handle(req, path, digest);
     if (
       !digest ||
       !this.db.query("SELECT 1 FROM frames WHERE digest=?").get(digest)
     )
       return reply({ error: "Unauthorized" }, 401);
+    if (path === "/api/v1/installed" && req.method === "POST") {
+      const body = await req.json().catch(() => null);
+      return this.updates.confirm(digest, body?.revision)
+        ? reply({ ok: true })
+        : reply({ error: "Unknown revision" }, 409);
+    }
     const voicePath = path.match(/^\/api\/v1\/photos\/([0-9]+)\/voice$/);
     if (voicePath && req.method === "POST") {
       const id = Number(voicePath[1]);

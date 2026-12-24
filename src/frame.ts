@@ -22,6 +22,7 @@ else if (action === "rename") {
   const file = `data/scenes/${name}.json`;
   if (action === "revoke") {
     service.db.run("DELETE FROM frames WHERE name=?", [name]);
+    rmSync(`data/scenes/${name}.backend`, { force: true });
     rmSync(file, { force: true });
   } else {
     const local = process.argv[4] === "--lan";
@@ -41,6 +42,7 @@ else if (action === "rename") {
         flag: "wx",
         mode: 0o600,
       });
+      if (!local && service.updates.stable()) service.updates.enroll(name);
     })();
     console.log("Private FrameOS scene created at", file);
   }

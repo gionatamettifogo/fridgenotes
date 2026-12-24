@@ -6,6 +6,7 @@
 import argparse
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import time
@@ -15,11 +16,23 @@ import serial
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("port")
 parser.add_argument("scene", type=Path)
-parser.add_argument("--initialize", action="store_true", help="Configure a fresh Sticky and set an admin password")
+mode = parser.add_mutually_exclusive_group()
+mode.add_argument("--enroll", action="store_true", help="Enable backend pulls only on an existing frame")
+mode.add_argument("--initialize", action="store_true", help="Configure a fresh Sticky and set an admin password")
 args = parser.parse_args()
 scene = args.scene.read_bytes()
 if json.loads(scene)["id"] != "notes":
     raise ValueError("Expected a Fridge Notes scene")
+backend_path = args.scene.with_suffix(".backend")
+backend = None
+if args.enroll or (args.initialize and backend_path.exists()):
+    backend = json.loads(backend_path.read_text())
+    if not (re.fullmatch(r"https://[a-z0-9.-]+(:[0-9]+)?", backend["origin"])
+            and re.fullmatch(r"[a-f0-9]{64}", backend["apiKey"])
+            and type(backend["id"]) is int and 0 < backend["id"] < 2**31
+            and json.loads(scene)["apps"]["photo"]["sources"]["app.ts"].startswith(
+                'const origin = "' + backend["origin"] + '",')):
+        raise ValueError("Invalid backend profile")
 password_file = args.scene.with_suffix(".admin")
 port = serial.Serial(port=None, baudrate=115200, timeout=0.25, write_timeout=15)
 port.port = args.port
@@ -78,6 +91,14 @@ with port:
         time.sleep(6)
         send("status")
         wait_for(b"seeed_reterminal_sticky", 25)
+    if backend:
+        setting("server_send_logs", "0")
+        setting("frame_id", str(backend["id"]))
+        setting("api_key", backend["apiKey"])
+        setting("backend", backend["origin"])
+    if args.enroll:
+        send("restart")
+        raise SystemExit(0)
     send(f"usb_api scene-put {len(scene)} activate")
     wait_for(b"__FRAMEOS_USB_READY__ scene-put")
     for pos in range(0, len(scene), 256):

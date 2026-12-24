@@ -208,7 +208,7 @@ const lowBatteryIcon = `<g>
 export function get(app) {
   const view = renderView(app);
   const level = app.frame.batteryPercent;
-  if (typeof level === "number" && level >= 0 && level <= 15) {
+  if (typeof level === "number" && level >= 0 && level <= batteryThreshold) {
     if (typeof view === "string")
       return view.replace("</svg>", lowBatteryIcon + "</svg>");
     frameos.draw(view, lowBatteryIcon);
@@ -280,6 +280,19 @@ function renderView(app) {
         state.ack = version;
         save(state);
       }
+    }
+    // Confirm only after the gallery runs, including a decode when photos exist.
+    if (
+      revision &&
+      state.confirmed !== revision &&
+      (!photos.length || current)
+    ) {
+      request("installed", {
+        method: "POST",
+        body: JSON.stringify({ revision }),
+      });
+      state.confirmed = revision;
+      save(state);
     }
   } catch (e) {
     app.log("Gallery sync: " + String(e.message));

@@ -1,10 +1,19 @@
 import source from "../scenes/photo.js" with { type: "text" };
 
-export function scene(origin: string, key: string) {
+export const release = { version: "2.4.0", source };
+export const defaults = { interval: 21600, rotate: 270, threshold: 15 };
+
+export function scene(
+  origin: string,
+  key: string,
+  build = release,
+  profile = defaults,
+  revision = "",
+) {
   const config = {
     name: "Fridge Notes",
     category: "data",
-    version: "2.3.1",
+    version: build.version,
     fields: [],
     events: ["tap", "swipe", "button", "close"],
     permissions: ["microphone", "assets-write"],
@@ -12,7 +21,8 @@ export function scene(origin: string, key: string) {
   };
   const code =
     `const origin = ${JSON.stringify(origin)}, key = ${JSON.stringify(key)};\n` +
-    source;
+    `const batteryThreshold = ${profile.threshold}, revision = ${JSON.stringify(revision)};\n` +
+    build.source;
   return {
     id: "notes",
     name: config.name,
@@ -20,7 +30,7 @@ export function scene(origin: string, key: string) {
     fields: [],
     settings: {
       execution: "interpreted",
-      refreshInterval: 21600,
+      refreshInterval: profile.interval,
       backgroundColor: "#ffffff",
     },
     apps: {

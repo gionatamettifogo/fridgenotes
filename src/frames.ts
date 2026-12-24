@@ -30,7 +30,7 @@ export function frameSummary(
         : f.ack === latest
           ? `✅ Latest photo received (#${latest})`
           : `🕐 Waiting for photo #${latest}`;
-    return `<b>${escapeHtml(f.name)}</b>\n${power}${lastSeen(f.seen, now)}\n${delivery}`;
+    return `<b>${escapeHtml(f.name)}</b>\n${power}${lastSeen(f.seen, now)}${f.version ? " · v" + escapeHtml(f.version) : ""}\n${delivery}`;
   });
   return [
     "🖼 <b>Your frames</b>",
