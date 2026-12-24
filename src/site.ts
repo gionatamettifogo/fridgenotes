@@ -13,7 +13,7 @@ for (const file of assets) pages.set(file, Bun.file("site/" + file));
 
 const links = (html: string) =>
   html
-    .replace(/href="([^":]+?)\.md(?=["#])/g, 'href="$1.html"')
+    .replace(/href="([^":]+?)\.md(?=["#])/g, 'href="$1.html')
     .replace(/href="(\.\.\/)?LICENSE"/g, 'href="$1LICENSE.html"');
 let home = await Bun.file("site/index.html").text();
 const repository = process.env.GITHUB_REPOSITORY_URL;

@@ -539,7 +539,10 @@ test("only named website files are public and only for GET and HEAD", async () =
     handle(new Request("https://example.org" + path, { method }));
   const home = await get("/?preview");
   expect(home.headers.get("content-type")).toContain("text/html");
-  expect(await home.text()).toContain("family.webp");
+  const markup = await home.text();
+  expect(markup).toContain("family.webp");
+  expect(markup).toContain('href="README.html#pair-your-frame"');
+  expect(markup).toContain('href="AGENTS.html">AGENTS.md</a>');
   for (const [path, type] of [
     ["/style.css", "text/css"],
     ["/family.webp", "image/webp"],
