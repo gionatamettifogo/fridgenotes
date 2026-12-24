@@ -88,6 +88,22 @@ test("signed device-specific updates, staging, confirmation and recovery", async
     ).toMatchObject({ sync: false });
     for (const dev of [a, b, c]) expect((await dev.confirm()).status).toBe(200);
     u.stage("A", "1.1.0");
+    const patch = await a.call("scenes?patch=1", undefined, undefined, tag);
+    expect(patch.headers.get("etag")).not.toBe(tag);
+    const change = await patch.json();
+    expect(change).toMatchObject({ patch: true, base: tag, order: ["notes"] });
+    expect(change.put[0].apps.photo.version).toBe("1.1.0");
+    expect(change.put[0].apps.photo.sources["app.ts"]).toContain(a.key);
+    await c.call("commands", undefined, { scenes_checksum: "local" });
+    expect((await (await c.call("scenes?patch=1")).json()).base).toBe("local");
+    expect(
+      Array.isArray(await (await c.call("scenes?patch=1")).json()),
+    ).toBeTrue();
+    expect(
+      Array.isArray(
+        await (await a.call("scenes", undefined, undefined, tag)).json(),
+      ),
+    ).toBeTrue();
     expect(() => u.promote("1.1.0")).toThrow();
     expect(
       (await a.call("installed", a.key, { revision: JSON.parse(tag) })).status,

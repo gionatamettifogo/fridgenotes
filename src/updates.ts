@@ -19,6 +19,9 @@ const token = () => randomBytes(32).toString("hex");
 const decode = (s: string): Target => JSON.parse(s);
 
 export class Updates {
+  // A USB-installed scene reports "local" in the command poll but omits
+  // If-None-Match on its first forced fetch. Consume this hint just once.
+  private localBase = new Map<number, number>();
   constructor(
     private db: Database,
     private dir: string,
@@ -220,6 +223,8 @@ export class Updates {
     if (route === "commands") {
       const hello = await req.json().catch(() => null);
       if (!hello) return new Response(null, { status: 400 });
+      if (hello.scenes_checksum === "local") this.localBase.set(id, Date.now());
+      else this.localBase.delete(id);
       // Count separate online check-ins only. A forced sync also reports immediately.
       const sync = this.db.transaction(() => {
         const live = this.device(d.frame);
@@ -264,6 +269,24 @@ export class Updates {
         Date.now(),
         id,
       ]);
+    // FrameOS 2026.12.8 clears the resident scene ID when it hot-loads a
+    // whole array. Its recorder then stops after three audio blocks. A patch
+    // goes through the slot store, which restores the ID before rendering.
+    const local = this.localBase.get(id);
+    this.localBase.delete(id);
+    const base =
+      req.headers.get("if-none-match") ??
+      (local && Date.now() - local < 60000 ? "local" : null);
+    if (
+      new URL(req.url).searchParams.get("patch") === "1" &&
+      base &&
+      /^(?:local|"[a-f0-9]{24}")$/.test(base)
+    ) {
+      return Response.json(
+        { patch: true, base, order: [payload.id], put: [payload] },
+        { headers },
+      );
+    }
     return Response.json([payload], { headers });
   }
 }
