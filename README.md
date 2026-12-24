@@ -6,6 +6,8 @@ Press UP or swipe right for an older photo. Press DOWN or swipe left for a newer
 
 At 15% battery or lower, a large [Lucide plug-zap](https://lucide.dev/icons/plug-zap) symbol appears over the lower third of the screen. The frame checks its own battery on each render, including offline browsing. The warning clears on the first render above 15%. Sleeping frames keep their normal wake schedule.
 
+Each new Telegram photo includes a snapshot of the sender’s first and last name when available, limited to 128 characters. Every registered frame gets the name in the gallery manifest and caches it by photo ID in `index.json`. It stays off the display. The name expires with the photo on the server and on the next successful gallery sync. Earlier photos can lack names. Telegram chat and message IDs for voice replies stay on the server. Treat cached devices and backups as private.
+
 ## Voice replies and names
 
 On a photo received after voice support was installed, press the AI button briefly to start recording. Press it again to send a voice reply to the original photo in the sender's private Telegram chat. Tap the screen to cancel. A long press remains reserved for FrameOS voice chat. At 60 seconds recording stops. Press AI within 30 seconds to send or the take is discarded. The frame keeps the selected photo fixed while recording. Older photos without a saved Telegram message cannot receive replies.
@@ -20,7 +22,7 @@ Use Bun 1.4.4 or compatible and FFmpeg with libopus (included in the Docker imag
 
 **An empty TELEGRAM_ALLOWED_USER_IDS allows anyone in a private chat to publish photos and see frame status.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
 
-Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames shows last check-in, battery when reported and whether the frame decoded the latest image. “Latest photo received” means the scene decoded the image. It cannot confirm the physical panel refresh. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
+Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames shows the last confirmed app version when available, last check-in, battery when reported and whether the frame decoded the latest image. “Latest photo received” means the scene decoded the image. It cannot confirm the physical panel refresh. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
 
 Run `bun run check` and `bun test` (requires curl). Tests simulate Telegram and frame APIs without contacting Telegram or changing your database.
 
@@ -30,6 +32,7 @@ Run `bun run check` and `bun test` (requires curl). Tests simulate Telegram and 
 flowchart LR
   Telegram -->|POST /telegram/webhook| Edge[HTTPS hostname]
   Frames[Independent Wi-Fi frames] -->|GET latest and photo, POST ack| Edge
+  Frames -->|FrameOS update checks and app confirmations| Edge
   Edge -->|Cloudflare Tunnel| Connector[Outbound connector]
   Connector -->|Private Docker network| App[Fridge Notes on port 38123]
   App --> DB[(SQLite volume)]
@@ -46,6 +49,9 @@ A single application instance handles both protocols. The tunnel connector and a
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
 | POST /api/v1/photos/{version}/voice | Device bearer credential | Send a WAV voice reply for the selected photo |
 | POST /api/v1/ack | Device bearer credential | Record decoded version |
+| POST /api/v1/installed | Device bearer credential | Confirm a specific app revision after gallery sync |
+| GET /api/frames/{id}/embedded/{scenes,settings} | Separate FrameOS bearer credential | Conditional app and rotation downloads |
+| POST /api/frames/{id}/embedded/{commands,image} | Separate FrameOS bearer credential | Compare revisions and discard automatic display previews |
 
 ## Always-on deployment
 
@@ -96,8 +102,59 @@ For a fresh, **already flashed** FrameOS Sticky, the USB alternative to the HTTP
 uv run scripts/setup-frame.py /dev/cu.usbmodemXXXX data/scenes/Kitchen.json --initialize
 ```
 
-This configures the Sticky preset, creates an admin password beside the private scene in Kitchen.admin, activates Fridge Notes and enables deep sleep. Omit --initialize for scene updates. Wake the device first if needed.
+This configures the Sticky preset, creates an admin password beside the private scene in Kitchen.admin, activates Fridge Notes and enables deep sleep. For managed frames, copy both private files before initialization and use [remote app updates](#remote-app-updates) thereafter. Omit both flags for a manual scene upload. Wake the device first if needed.
 
 On first use, swipe down from the top of the display to choose the 2.4 GHz network and type its password. A tap while disconnected requests that settings page. A failed scheduled connection keeps the existing photo on screen.
 
 For a trusted LAN test only, use `bun run frame add Kitchen --lan http://192.168.1.100:3000` with the host's current private IPv4 address. This transmits the credential and image without TLS. Revoke this test registration and generate a fresh HTTPS scene when moving the frame off-site. Keep any firmware backups and admin passwords on the provisioning Mac, outside the server deployment.
+
+## Remote app updates
+
+Use a dedicated Sticky running FrameOS with embedded backend support (tested on 2026.12.8). FrameOS pulls a complete set containing the single `notes` scene over outbound HTTPS. This can replace other installed scenes. The application keeps its existing assets directory, Wi-Fi, display name and photo credentials. FrameOS firmware upgrades are separate. A disconnected frame keeps its local gallery and checks again when online.
+
+### Signing and first enrollment
+
+Run these commands once on the trusted development machine. Keep an encrypted backup of `private-device/release.key` off the server. Only send the public key and signed artifact to the deployment host using a trusted channel. Replace HOST and the example release number as needed.
+
+```sh
+bun src/release.ts init
+bun src/release.ts sign
+ssh HOST 'cd fridgenotes && docker compose exec -T fridgenotes sh -c "set -C; cat >data/release.pub"' <private-device/release.pub
+ssh HOST 'cd fridgenotes && docker compose exec -T fridgenotes bun src/release.ts import' <private-device/2.4.1.json
+```
+
+The service verifies Ed25519 signatures on the version and app source at import and before generating each download. The server supplies device settings, wrapper and private credentials. FrameOS trusts HTTPS and does not check the signature on the device. Protect the server, its public key pin and the TLS endpoint. Keep `data/`, `private-device/`, and all provisioning files out of source control. The backend key may also grant local device access. Back up the private scene files with the database because the service needs them to regenerate downloads.
+
+On the deployment host, use a registered ID for the first test frame. These commands require shell access and are unavailable from Telegram.
+
+```sh
+docker compose exec fridgenotes bun src/release.ts enroll Kitchen 2.4.1
+docker compose exec fridgenotes bun src/release.ts status
+```
+
+Securely copy both `data/scenes/Kitchen.json` and `data/scenes/Kitchen.backend` to the provisioning computer under the same private directory. Use the existing frame’s own files. For an existing installation, run the following once to set backend access and restart without reinitializing Wi-Fi or changing the admin password.
+
+```sh
+uv run scripts/setup-frame.py /dev/cu.usbmodemXXXX data/scenes/Kitchen.json --enroll
+```
+
+For a fresh frame, use `--initialize` instead. After the first confirmation, promote the version. Subsequent HTTPS registrations with `bun run frame add ID` generate both files automatically using the promoted version. Use a unique ID and credentials for every frame. Verify each with `status` and Telegram’s /frames.
+
+### Rolling out changes
+
+For a new app release, bump the version in src/scene.ts, run `bun run check` and `bun test`, sign and import as above. Each version is immutable. Deploy any required server changes first. Stage on one frame and check the result before promotion.
+
+```sh
+docker compose exec fridgenotes bun src/release.ts stage Kitchen 2.4.1
+docker compose exec fridgenotes bun src/release.ts status
+docker compose exec fridgenotes bun src/release.ts promote 2.4.1
+```
+
+Promotion requires a confirmed installation. It assigns the build to enrolled devices and sets the default for new ones. Each device checks on its own wake cycle. Conditional requests avoid repeated scene downloads. The app confirms after a successful gallery sync and image decode when photos exist. This cannot verify physical panel refresh. A pending update falls back to the last confirmed configuration after three unconfirmed attempts, evaluated at the next online command check. Checks less than five minutes apart count together. Recovery requires a previous confirmation and working FrameOS networking. A first installation or firmware failure may require USB.
+
+To change one device, supply interval in seconds (1, 2, 3, 4, 6, 8, 12 or 24 hours), portrait rotation (90 or 270) and low battery percentage (0–100). The defaults below match the six-hour UTC schedule used for Telegram estimates. Rollback restores the prior confirmed build and settings for one device.
+
+```sh
+docker compose exec fridgenotes bun src/release.ts config Kitchen 21600 270 15
+docker compose exec fridgenotes bun src/release.ts rollback Kitchen
+```

@@ -207,7 +207,7 @@ export class Updates {
     // FrameOS pushes display previews automatically. Discard without storage.
     if (route === "image" && req.method === "POST") {
       await req.arrayBuffer();
-      return new Response(null, { status: 204 });
+      return new Response(null, { status: 200 });
     }
     if (
       route === "image" ||
