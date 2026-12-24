@@ -109,6 +109,8 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
         return { status: 200, body, saved: !!o.saveBase64Field };
       },
       readAsset: (path: string) => files.get(path),
+      listAssets: () => [...files.keys()],
+      assetExists: (path: string) => files.has(path),
       deleteAsset: (path: string) => files.delete(path),
       // FrameOS limits internal filenames including the scene directory and terminator.
       writeAsset: (path: string, text: string) =>
@@ -192,6 +194,24 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(svc.db.query("select count(*) n from photos").get()).toEqual({
       n: 36,
     });
+    // Transfer the same scene through the HTTP API, keeping its credentials.
+    expect(svc.pairing.unpair(71, "home")).toBeTrue();
+    const screen = wake();
+    expect(screen).toContain("Connect this frame");
+    expect(files.size).toBe(1);
+    expect(index()).toEqual({ selected: null, ids: [] });
+    const pairingCode = screen.match(/\/pair (\d{6})/)[1];
+    expect(svc.pairing.claim(-99, 3, pairingCode)).toBeTruthy();
+    expect(wake()).toContain("Waiting");
+    const fresh = svc.publish(Buffer.from("new chat"), {
+      chatId: -99,
+      messageId: 8,
+    });
+    expect(wake()).toBe(Buffer.from("new chat").toString("base64"));
+    expect(index().ids).toEqual([fresh]);
+    expect(svc.frames(-99)[0].ack).toBe(fresh);
+    expect(svc.frames(71)).toHaveLength(0);
+    expect(svc.latest(71)).toBe(40);
   } finally {
     child.kill();
     await child.exited;
