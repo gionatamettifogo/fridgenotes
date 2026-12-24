@@ -164,3 +164,44 @@ test("short press starts, tap cancels, second press sends the selected photo onc
   expect(get(ctx)).toContain("No reply address");
   expect(records).toBe(2);
 });
+
+test("failed replies explain where delivery stopped and clean up the temporary file", () => {
+  for (const [status, expected] of [
+    [400, "Invalid recording"],
+    [422, "Audio encoding failed"],
+    [502, "Telegram send failed"],
+    [0, "Upload not confirmed"],
+  ] as const) {
+    const events: string[] = [];
+    const runtime = {
+      readAsset: () => JSON.stringify({ ids: [2], selected: 2, replyIds: [2] }),
+      deleteAsset: () => events.push("deleted"),
+      record: () => ({ id: 1, state: "recording" }),
+      stopRecord: () => ({ state: "done", time: 5, bytes: 40000 }),
+      setNextSleep: () => {},
+      httpRequest: () => {
+        events.push("upload");
+        if (!status) throw Error("offline");
+        return { status };
+      },
+    };
+    const code = scene("https://example.org", "test").apps.photo.sources[
+      "app.ts"
+    ];
+    const { onEvent, get } = new Function(
+      "frameos",
+      code.replaceAll("export function", "function") + ";return {onEvent,get}",
+    )(runtime);
+    const ctx = { frame: {}, log: () => {} };
+    const press = () =>
+      onEvent(ctx, {
+        event: "button",
+        payload: { label: "AI", action: "press" },
+      });
+    press();
+    get(ctx);
+    press();
+    expect(get(ctx)).toContain(expected);
+    expect(events).toEqual(["deleted", "upload", "deleted"]);
+  }
+});

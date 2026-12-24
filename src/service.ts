@@ -1,5 +1,10 @@
 import { Updates } from "./updates";
-import { validRecording, type Source, type VoiceSender } from "./voice";
+import {
+  EncodingError,
+  validRecording,
+  type Source,
+  type VoiceSender,
+} from "./voice";
 import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
@@ -177,7 +182,16 @@ export class Service {
       try {
         await this.voice(target, frame.label, wav);
         return reply({ ok: true });
-      } catch {
+      } catch (error) {
+        if (error instanceof EncodingError) {
+          console.warn("Voice encoding failed");
+          return reply({ error: "Audio encoding failed" }, 422);
+        }
+        // Never log the Telegram error object, which can include private payloads.
+        console.warn(
+          "Voice delivery failed",
+          error instanceof Error ? error.name : "unknown",
+        );
         return reply({ error: "Voice delivery failed" }, 502);
       } finally {
         this.sending.delete(digest);

@@ -37,13 +37,18 @@ function message(title, detail, footer) {
     </g>
   </svg>`;
 }
-function voiceView() {
+function voiceView(app) {
   if (voice) {
+    let failure = "Recorder unavailable";
     try {
       if (voice.send) {
+        failure = "Recording incomplete";
         const result = stopClip();
+        if (result?.state === "done" && result.time < 0.25)
+          failure = "Clip too short";
         if (result?.state !== "done" || !result.bytes || result.time < 0.25)
           throw Error("No usable recording");
+        failure = "Upload not confirmed";
         const response = frameos.httpRequest(
           origin + "/api/v1/photos/" + voice.id + "/voice",
           {
@@ -57,7 +62,20 @@ function voiceView() {
             timeoutMs: 30000,
           },
         );
-        if (response.status !== 200) throw Error("Upload failed");
+        if (response.status !== 200) {
+          failure =
+            {
+              400: "Invalid recording",
+              401: "Check frame key",
+              404: "No reply address",
+              409: "Already sending",
+              413: "Clip too large",
+              422: "Audio encoding failed",
+              502: "Telegram send failed",
+              503: "Voice unavailable",
+            }[response.status] || failure;
+          throw Error("Upload failed");
+        }
         voice = null;
         discardClip();
         notice = "Reply sent";
@@ -82,9 +100,9 @@ function voiceView() {
         }
       }
     } catch (_) {
-      const sending = voice?.send;
       cancelRecording();
-      notice = sending ? "Send not confirmed" : "Recording unavailable";
+      notice = failure;
+      app.log("Voice: " + failure);
     }
   }
   if (notice) {
@@ -254,7 +272,7 @@ function renderView(app) {
       if (result.status === 200) notice = "Liked photo #" + id;
     } catch (_) {}
   }
-  const panel = voiceView();
+  const panel = voiceView(app);
   if (panel) return panel;
   const state = catalog();
   if (browsing) {

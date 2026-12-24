@@ -69,9 +69,13 @@ export async function encodeVoice(wav: Buffer) {
   }
 }
 
+export class EncodingError extends Error {}
+
 export function telegramVoice(bot: Bot): VoiceSender {
   return async ({ chatId, messageId }, frame, wav) => {
-    const audio = await encodeVoice(wav);
+    const audio = await encodeVoice(wav).catch(() => {
+      throw new EncodingError("Audio encoding failed");
+    });
     await bot.api.sendVoice(chatId, new InputFile(audio, "reply.ogg"), {
       caption: "🎙️ Voice message from " + frame,
       reply_parameters: {
