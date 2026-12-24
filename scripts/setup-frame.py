@@ -49,6 +49,8 @@ def setting(name, value):
 
 
 with port:
+    # The USB serial bridge may reset the board when the port opens.
+    time.sleep(5)
     port.reset_input_buffer()
     send("")
     send("status")
