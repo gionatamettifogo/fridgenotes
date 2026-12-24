@@ -73,7 +73,7 @@ A single application instance handles both protocols. The tunnel connector and a
 1. On the host, create a private .env from .env.example. Set PUBLIC_BASE_URL to an HTTPS origin without a trailing slash, e.g. https://photos.example.org. Set TUNNEL_NETWORK to the connector's existing Docker network name. Keep the bot token and webhook secret blank for an API-only smoke test.
 2. Run `docker compose up -d --build`. Configure a dedicated tunnel hostname routing all paths to `http://fridgenotes:38123`. Verify /healthz returns 200 and anonymous /api/v1/latest returns 401.
 3. Stop any previous bot process. To migrate state, stop the container and copy a **consistent SQLite backup** to data/fridgenotes.db. Never transfer firmware dumps or local device passwords. Set TELEGRAM_BOT_TOKEN and TELEGRAM_WEBHOOK_SECRET (generate locally with `openssl rand -hex 32`). Run `docker compose up -d` again. The app registers the webhook automatically. Check `docker compose logs --tail 10 fridgenotes`. When switching back to polling, delete the Telegram webhook first.
-4. Register each frame with a distinct name on the server.
+4. For a managed installation with a promoted release, skip manual registration and use the [USB registration helper](#register-an-additional-frame-over-usb). Otherwise register each frame with a distinct ID on the server.
 
 ```sh
 docker compose exec fridgenotes bun run frame add Kitchen
@@ -81,6 +81,21 @@ docker compose exec fridgenotes bun run frame list
 ```
 
 With a native Bun deployment omit the docker compose exec fridgenotes prefix. The resulting data/scenes/Kitchen.json contains a private credential for that device. Transfer it securely to your provisioning computer. To revoke access use `bun run frame revoke Kitchen` on the host running the database (with the same Compose prefix if applicable). This removes the registration and generated file. Re-register and reinstall the scene to rotate credentials. Previously cached pictures remain on the device.
+
+## Register an additional frame over USB
+
+Use this shortcut with a running Compose server and a promoted signed release. It registers **one new, already flashed** FrameOS Sticky, retrieves its private credentials over SSH and installs the scene in one command. Never copy a different frame’s files. No Telegram token belongs on a frame.
+
+1. Connect the new frame with a USB data cable. On macOS, allow the new accessory when prompted. If it runs factory firmware, first back up anything you want to keep and install [FrameOS](https://flash.frameos.net/) for the Seeed reTerminal Sticky (ESP32-S3, 32 MB). Flashing replaces the factory system. Close the flasher and any serial monitor.
+2. On the Mac, run `ls /dev/cu.usbmodem*` to find the connected port. In the repository, substitute the SSH host, remote project path relative to the SSH home directory, unused device ID and exact USB port below.
+
+```sh
+uv run scripts/register-frame.py HOST github/fridgenotes Frame2 /dev/cu.usbmodemXXXX
+```
+
+3. Keep USB connected until the scene is accepted and deep sleep is enabled. The private scene, backend profile and admin password are stored in the ignored `data/scenes` directory. If setup is interrupted after the files arrive, use the printed retry command on that same frame.
+4. Swipe down to choose a 2.4 GHz Wi-Fi network. Tap the center once connected. Send the displayed `/pair` command in the desired Telegram chat, optionally followed by a display name. Tap the frame to sync and check `/frames` in that chat.
+5. For the next device repeat with its own USB port and a fresh ID such as `Frame3`. Use the same chat for a shared gallery or a different chat for separate photos.
 
 ## Sticky setup
 
