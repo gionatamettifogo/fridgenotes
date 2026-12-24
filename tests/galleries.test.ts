@@ -1,3 +1,7 @@
+import { Database } from "bun:sqlite";
+import { mkdtempSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { test, expect } from "bun:test";
 import { Bot } from "grammy";
 import { Service } from "../src/service";
@@ -41,13 +45,15 @@ test("a private chat and two groups have independent galleries, names, acknowled
     s.publish(Buffer.from("test"), { chatId, messageId: 8 });
   const first = publish(-10);
   const other = publish(-20);
+  expect([first, other, publish(10)]).toEqual([1, 1, 1]);
   const personal = publish(10);
+  expect(personal).toBe(2);
   expect(
     (await (await a.call("latest")).json()).photos.map((p: any) => p.id),
   ).toEqual([first]);
   expect((await b.call("ack", { version: first })).status).toBe(200);
   expect((await a.call("ack", { version: personal })).status).toBe(409);
-  for (const id of [other, personal]) {
+  for (const id of [personal, personal + 1]) {
     expect((await a.call("photos/" + id + ".png")).status).toBe(404);
     for (const action of ["like", "voice"])
       expect((await b.call("photos/" + id + "/" + action, {})).status).toBe(
@@ -63,6 +69,7 @@ test("a private chat and two groups have independent galleries, names, acknowled
   expect((await a.call("photos/" + first)).status).toBe(404);
   s.pairing.migrate(-20, -100020);
   expect(s.latest(-100020)).toBe(other);
+  expect(publish(-100020)).toBe(2);
   let destination = 0;
   s.like = async (source) => {
     destination = source.chatId;
@@ -224,11 +231,73 @@ test("one-time legacy adoption includes unattributed photos and preserves the fr
   const s = new Service();
   s.register("Old");
   const id = s.publish(Buffer.from("first"), { chatId: 33, messageId: 8 });
-  s.publish(Buffer.from("missing"));
+  s.publish(Buffer.from("missing"), undefined, 33);
   s.db.run("UPDATE photos SET gallery=NULL");
   s.pairing.adoptLegacy();
   expect(s.frames(33)).toHaveLength(1);
   expect(s.latest(33)).toBe(id + 1);
   expect(() => s.pairing.adoptLegacy()).toThrow();
   s.db.close();
+});
+
+test("same-number files, sender metadata, reactions and acknowledgments stay in their own chat", async () => {
+  const s = new Service();
+  const a = client(s, "one"),
+    b = client(s, "two");
+  s.pairing.claim(10, 10, await a.ticket());
+  s.pairing.claim(-5, 11, await b.ticket());
+  const destinations: number[] = [];
+  s.like = async ({ messageId }) => {
+    destinations.push(messageId);
+  };
+  for (const [chatId, messageId, frame] of [
+    [10, 101, a],
+    [-5, 202, b],
+  ] as const) {
+    const sender = String(messageId);
+    expect(s.publish(Buffer.from(sender), { chatId, messageId, sender })).toBe(
+      1,
+    );
+    const manifest = await (await frame.call("latest")).json();
+    expect(manifest.photos).toEqual([
+      { id: 1, name: "00001.png", sender, canReply: true },
+    ]);
+    const file = await (await frame.call("photos/00001.png")).json();
+    expect(Buffer.from(file.image, "base64").toString()).toBe(sender);
+    expect((await frame.call("photos/1/like", {})).status).toBe(200);
+    expect((await frame.call("ack", { version: 1 })).status).toBe(200);
+  }
+  expect(destinations).toEqual([101, 202]);
+  expect(s.db.query("SELECT COUNT(DISTINCT id) n FROM photos").get()).toEqual({
+    n: 2,
+  });
+  for (let i = 2; i <= 40; i++)
+    expect(s.publish(Buffer.from("photo"), undefined, -5)).toBe(i);
+  expect(s.publish(Buffer.from("second"), undefined, 10)).toBe(2);
+  expect(s.latest(-5)).toBe(40);
+  expect(s.latest(10)).toBe(2);
+  s.db.close();
+});
+
+test("global numbering migration keeps existing gaps and continues per chat after restart", () => {
+  const dir = mkdtempSync(join(tmpdir(), "numbers-"));
+  try {
+    const path = join(dir, "test.db");
+    const old = new Database(path, { create: true });
+    old.exec(
+      "CREATE TABLE photos(id INTEGER PRIMARY KEY AUTOINCREMENT, content BLOB NOT NULL,gallery INTEGER); INSERT INTO photos VALUES (4,X'01',11),(5,X'02',-12),(8,X'03',11)",
+    );
+    old.close();
+    const migrated = new Service(path);
+    expect(migrated.latest(11)).toBe(8);
+    expect(migrated.publish(Buffer.from("photo"), undefined, -12)).toBe(6);
+    expect(migrated.publish(Buffer.from("photo"), undefined, 11)).toBe(9);
+    migrated.db.close();
+    const reopened = new Service(path);
+    expect(reopened.publish(Buffer.from("next"), undefined, -12)).toBe(7);
+    expect(reopened.publish(Buffer.from("new"), undefined, 13)).toBe(1);
+    reopened.db.close();
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

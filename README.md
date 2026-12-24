@@ -1,6 +1,6 @@
 # Fridge Notes
 
-Each frame keeps the 36 newest photos in internal flash. The server assigns increasing IDs and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on a center tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
+Each frame keeps the 36 newest photos in internal flash. The server assigns increasing photo numbers within each chat and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on a center tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
 
 Tap the left third, press UP or swipe right for an older photo. Tap the right third, press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
@@ -12,7 +12,7 @@ Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the 
 
 ## Private and group galleries
 
-Each Telegram private chat, group or supergroup has an independent 36-photo gallery. A frame belongs to one chat at a time. The server uses the chat ID for routing and keeps globally unique photo IDs, so numbers may skip in an individual chat. No inbound connection to a frame is required.
+Each Telegram private chat, group or supergroup has an independent 36-photo gallery. A frame belongs to one chat at a time. Each new gallery starts at #1. Captions, /frames, cached filenames and replies use the same chat-specific numbers. Pairing or removing a frame does not reset them. Existing galleries keep their earlier numbers and continue from their highest number. Database IDs remain globally unique and internal. No inbound connection to a frame is required.
 
 1. For a group, add the bot and allow it to send text, photos, voice messages and heart reactions. To receive ordinary group photos, disable group privacy for this bot using /setprivacy in BotFather. Re-add the bot if necessary. With privacy enabled, reply to the bot’s /help response with a photo. [Telegram group privacy](https://core.telegram.org/bots/features#privacy-mode)
 2. Provision each frame once. When it connects to Wi-Fi, enter the displayed command in the desired chat, for example `/pair 123456`. Use `/pair@your_bot 123456` to address one bot explicitly. Only share the code in the intended chat. Each code can be used once within 15 minutes. Tap the frame to refresh an expired code. Five failed guesses per Telegram account or 60 across the service in 15 minutes temporarily pause pairing attempts.

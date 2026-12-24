@@ -58,6 +58,25 @@ export class Service {
       );
     `);
     this.pairing = new Pairing(this.db);
+    // Existing frame caches and acknowledgments already use the original IDs.
+    this.db
+      .transaction(() => {
+        if (
+          !this.db
+            .query(
+              "SELECT 1 FROM pragma_table_info('photos') WHERE name='number'",
+            )
+            .get()
+        ) {
+          this.db.exec(
+            "ALTER TABLE photos ADD COLUMN number INTEGER CHECK(number>0); UPDATE photos SET number=id;",
+          );
+        }
+        this.db.exec(
+          "CREATE UNIQUE INDEX IF NOT EXISTS gallery_number ON photos(gallery,number)",
+        );
+      })
+      .immediate();
     this.updates = new Updates(this.db, dirname(path));
   }
   register(name: string, gallery: number | null = null) {
@@ -105,7 +124,7 @@ export class Service {
     return (
       this.db
         .query<{ id: number }, [number, number]>(
-          "SELECT id FROM photos WHERE ? OR gallery=? ORDER BY id DESC LIMIT 1",
+          "SELECT number AS id FROM photos WHERE ? OR gallery=? ORDER BY id DESC LIMIT 1",
         )
         .get(Number(chat === undefined), chat ?? 0)?.id ?? null
     );
@@ -117,12 +136,15 @@ export class Service {
   ) {
     if (source && gallery !== source.chatId) throw Error("Chat mismatch");
     return this.db.transaction(() => {
-      const id = Number(
-        this.db.run("INSERT INTO photos(content,gallery) VALUES(?,?)", [
-          photo,
-          gallery,
-        ]).lastInsertRowid,
-      );
+      // Eviction always keeps the latest photo. Allocate inside the insert so
+      // concurrent writers cannot both read the same previous number.
+      const { id, number } = this.db
+        .query<{ id: number; number: number }, [Buffer, number, number]>(
+          `INSERT INTO photos(content,gallery,number)
+        VALUES(?,?,(SELECT COALESCE(MAX(number),0)+1 FROM photos WHERE gallery=?))
+        RETURNING id,number`,
+        )
+        .get(photo, gallery, gallery)!;
       if (source)
         this.db.run("INSERT INTO sources VALUES (?,?,?)", [
           id,
@@ -139,7 +161,7 @@ export class Service {
         "DELETE FROM photos WHERE id IN (SELECT id FROM photos WHERE gallery=? ORDER BY id DESC LIMIT -1 OFFSET 36)",
         [gallery],
       );
-      return id;
+      return number;
     })();
   }
   handle = async (req: Request) => {
@@ -187,7 +209,7 @@ export class Service {
       const id = Number(replyPath[1]);
       const target = this.db
         .query<Source, [number, number, number]>(
-          "SELECT chat AS chatId,message AS messageId FROM sources JOIN photos ON photo=id WHERE photo=? AND gallery=? AND chat=?",
+          "SELECT chat AS chatId,message AS messageId FROM sources JOIN photos ON photo=id WHERE number=? AND gallery=? AND chat=?",
         )
         .get(id, gallery, gallery);
       if (!target)
@@ -256,7 +278,7 @@ export class Service {
           { id: number; canReply: number; sender: string | null },
           [number]
         >(
-          "SELECT id, sources.photo IS NOT NULL AS canReply, sender FROM photos LEFT JOIN sources ON sources.photo=id LEFT JOIN senders ON senders.photo=id WHERE gallery=? ORDER BY id DESC LIMIT 36",
+          "SELECT photos.number AS id, sources.photo IS NOT NULL AS canReply, sender FROM photos LEFT JOIN sources ON sources.photo=photos.id LEFT JOIN senders ON senders.photo=photos.id WHERE gallery=? ORDER BY photos.number DESC LIMIT 36",
         )
         .all(gallery)
         .map((row) => ({
@@ -271,7 +293,7 @@ export class Service {
     if (match && req.method === "GET") {
       const row = this.db
         .query<{ content: Uint8Array }, [string, number]>(
-          "SELECT content FROM photos WHERE id=? AND gallery=?",
+          "SELECT content FROM photos WHERE number=? AND gallery=?",
         )
         .get(match[1], gallery);
       return row
