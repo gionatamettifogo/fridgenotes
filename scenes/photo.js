@@ -189,13 +189,20 @@ export function onEvent(app, context) {
 }
 
 // Center the warning at (240, 667), halfway down the lower third.
-// A white surround keeps the black silhouette legible on dithered photos.
+// Scaled from https://lucide.dev/icons/plug-zap
+// Copyright (c) 2026 Lucide Icons and Contributors (ISC)
+// Permission to use, copy, modify, and/or distribute this software for any
+// purpose with or without fee is hereby granted, provided that the above
+// copyright notice and this permission notice appear in all copies.
 const lowBatteryIcon = `<g>
-  <rect x="138" y="603" width="204" height="128" rx="25" fill="white"/>
-  <rect x="154" y="619" width="148" height="96" rx="18" fill="black"/>
-  <rect x="167" y="632" width="122" height="70" rx="7" fill="white"/>
-  <rect x="181" y="645" width="14" height="44" rx="7" fill="black"/>
-  <rect x="312" y="648" width="14" height="38" rx="7" fill="black"/>
+  <rect x="153" y="580" width="174" height="174" rx="32" fill="white"/>
+  <g transform="translate(163 579.5) scale(7)" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M6.3 20.3a2.4 2.4 0 0 0 3.4 0L12 18l-6-6-2.3 2.3a2.4 2.4 0 0 0 0 3.4Z"/>
+    <path d="m2 22 3-3"/>
+    <path d="M7.5 13.5 10 11"/>
+    <path d="M10.5 16.5 13 14"/>
+    <path d="m18 3-4 4h6l-4 4"/>
+  </g>
 </g>`;
 
 export function get(app) {
@@ -287,7 +294,7 @@ function renderView(app) {
       <text x="240" y="270" font-size="24">FRIDGE NOTES</text>
       <text x="240" y="367" font-size="38">${offline ? "Connect to Wi-Fi" : "Waiting for a photo"}</text>
       <text x="240" y="423" font-size="21">${offline ? "Swipe down to choose a network." : "Send a photo and tap to refresh."}</text>
-      <text x="240" y="765" font-size="17">Swipe down for Wi-Fi settings</text>
+      <text x="240" y="777" font-size="17">Swipe down for Wi-Fi settings</text>
     </g>
   </svg>`;
 }
