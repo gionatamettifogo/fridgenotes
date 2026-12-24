@@ -59,7 +59,7 @@ export class Updates {
     ]);
     return version;
   }
-  private build(version: string) {
+  build(version: string) {
     const row = this.db
       .query<{ artifact: string }, [string]>(
         "SELECT artifact FROM builds WHERE version=?",
@@ -191,7 +191,7 @@ export class Updates {
   }
   async handle(req: Request, path: string, digest?: string) {
     const match = path.match(
-      /^\/api\/frames\/(\d+)\/embedded\/(commands|settings|scenes)$/,
+      /^\/api\/frames\/(\d+)\/embedded\/(commands|settings|scenes|image)$/,
     );
     if (!match) return new Response(null, { status: 404 });
     const id = Number(match[1]);
@@ -204,7 +204,15 @@ export class Updates {
         .get(id, digest);
     if (!d) return new Response(null, { status: 401 });
     const route = match[2];
-    if (req.method !== (route === "commands" ? "POST" : "GET"))
+    // FrameOS pushes display previews automatically. Discard without storage.
+    if (route === "image" && req.method === "POST") {
+      await req.arrayBuffer();
+      return new Response(null, { status: 204 });
+    }
+    if (
+      route === "image" ||
+      req.method !== (route === "commands" ? "POST" : "GET")
+    )
       return new Response(null, { status: 405 });
     const cache = { "Cache-Control": "private, no-store, no-transform" };
     const target = decode(d.target);
@@ -232,8 +240,10 @@ export class Updates {
           );
         }
         return (
-          hello.scenes_checksum?.toString()?.replaceAll('"', "") !==
-          decode(live.target).revision
+          (typeof hello.scenes_checksum === "string"
+            ? hello.scenes_checksum
+            : ""
+          ).replaceAll('"', "") !== decode(live.target).revision
         );
       })();
       return Response.json({ commands: [], sync }, { headers: cache });

@@ -50,6 +50,9 @@ export function configure(
       id = service.publish(photo, {
         chatId: ctx.chat.id,
         messageId: ctx.message.message_id,
+        sender: [ctx.from?.first_name, ctx.from?.last_name]
+          .filter(Boolean)
+          .join(" "),
       });
     } catch {
       return ctx.reply(

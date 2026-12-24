@@ -39,6 +39,10 @@ export class Service {
         frame TEXT PRIMARY KEY REFERENCES frames(name) ON DELETE CASCADE,
         label TEXT NOT NULL
       );
+      CREATE TABLE IF NOT EXISTS senders(
+        photo INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
+        sender TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS sources(
         photo INTEGER PRIMARY KEY REFERENCES photos(id) ON DELETE CASCADE,
         chat INTEGER NOT NULL, message INTEGER NOT NULL
@@ -89,7 +93,7 @@ export class Service {
         .get()?.id ?? null
     );
   }
-  publish(photo: Buffer, source?: Source) {
+  publish(photo: Buffer, source?: Source & { sender?: string }) {
     return this.db.transaction(() => {
       const id = Number(
         this.db.run("INSERT INTO photos(content) VALUES(?)", [photo])
@@ -100,6 +104,12 @@ export class Service {
           id,
           source.chatId,
           source.messageId,
+        ]);
+      const sender = source?.sender?.replace(/\s+/gu, " ").trim();
+      if (sender)
+        this.db.run("INSERT INTO senders VALUES (?,?)", [
+          id,
+          Array.from(sender).slice(0, 128).join(""),
         ]);
       this.db.run("DELETE FROM photos WHERE id <= ?", [id - 36]);
       return id;
@@ -172,14 +182,15 @@ export class Service {
         [Date.now(), level, digest],
       );
       const photos = this.db
-        .query<{ id: number; canReply: number }, []>(
-          "SELECT id, photo IS NOT NULL AS canReply FROM photos LEFT JOIN sources ON photo=id ORDER BY id DESC LIMIT 36",
+        .query<{ id: number; canReply: number; sender: string | null }, []>(
+          "SELECT id, sources.photo IS NOT NULL AS canReply, sender FROM photos LEFT JOIN sources ON sources.photo=id LEFT JOIN senders ON senders.photo=id ORDER BY id DESC LIMIT 36",
         )
         .all()
         .map((row) => ({
           id: row.id,
           name: fileName(row.id),
           canReply: !!row.canReply,
+          ...(row.sender ? { sender: row.sender } : {}),
         }));
       return reply({ version: photos[0]?.id ?? null, photos, now: Date.now() });
     }

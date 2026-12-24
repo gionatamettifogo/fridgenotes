@@ -38,11 +38,22 @@ else if (action === "rename") {
     mkdirSync("data/scenes", { recursive: true, mode: 0o700 });
     service.db.transaction(() => {
       const key = service.register(name);
-      writeFileSync(file, JSON.stringify(scene(url.origin, key), null, 2), {
+      const stable = local ? undefined : service.updates.stable();
+      const bootstrap = scene(
+        url.origin,
+        key,
+        stable ? service.updates.build(stable) : undefined,
+      );
+      writeFileSync(file, JSON.stringify(bootstrap, null, 2), {
         flag: "wx",
         mode: 0o600,
       });
-      if (!local && service.updates.stable()) service.updates.enroll(name);
+      try {
+        if (stable) service.updates.enroll(name, stable);
+      } catch (error) {
+        rmSync(file);
+        throw error;
+      }
     })();
     console.log("Private FrameOS scene created at", file);
   }

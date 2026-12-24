@@ -122,12 +122,19 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
           ";return get({frame:{batteryPercent:57},log:()=>{}})",
       )(runtime);
     expect(wake()).toContain("Waiting");
-    const id = svc.publish(Buffer.from("first"));
+    const id = svc.publish(Buffer.from("first"), {
+      chatId: 71,
+      messageId: 8,
+      sender: "Sender 🌻",
+    });
+    const index = () => JSON.parse(files.get("scenes/notes/index.json")!);
     const old = wake();
     expect(old).toBe(Buffer.from("first").toString("base64"));
     expect(svc.frames()[0]).toMatchObject({ ack: id, battery: 57 });
     expect(wake()).toBe(old);
     expect(downloads).toBe(1);
+    expect(index().senders).toEqual({ 1: "Sender 🌻" });
+    expect(JSON.stringify(index())).not.toContain("chatId");
     svc.publish(Buffer.from("two"));
     svc.publish(Buffer.from("three"));
     const latest = svc.publish(Buffer.from("next"));
@@ -170,6 +177,10 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(files.has("scenes/notes/00004.png")).toBeFalse();
     expect(files.has("scenes/notes/00005.png")).toBeTrue();
     expect(files.size).toBe(37);
+    expect(index().senders).toEqual({});
+    expect(svc.db.query("SELECT COUNT(*) AS n FROM senders").get()).toEqual({
+      n: 0,
+    });
     expect(svc.db.query("select count(*) n from photos").get()).toEqual({
       n: 36,
     });
@@ -196,9 +207,15 @@ test("Telegram only publishes authorized private messages and reports pending de
   const bot = new Bot("test");
   const replies: string[] = [];
   let replyTo: number | undefined;
-  const from = { id: 10, is_bot: false, first_name: "Sender" };
+  const from = {
+    id: 10,
+    is_bot: false,
+    first_name: "Sender",
+    last_name: "Example",
+    username: "unused",
+  };
   bot.botInfo = {
-    ...from,
+    first_name: from.first_name,
     is_bot: true,
     id: 99,
     username: "example_test_bot",
@@ -254,6 +271,9 @@ test("Telegram only publishes authorized private messages and reports pending de
   expect(service.latest()).toBe(1);
   expect(replies[0]).toContain("3 frames");
   expect(replyTo).toBe(12);
+  expect(
+    service.db.query("SELECT sender FROM senders WHERE photo=1").get(),
+  ).toEqual({ sender: "Sender Example" });
   await bot.handleUpdate({
     update_id: 3,
     message: {

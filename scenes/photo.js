@@ -246,7 +246,16 @@ function renderView(app) {
     const { version, photos } = JSON.parse(request("latest").body);
     const wanted = photos.map((p) => p.id);
     const replyIds = photos.filter((p) => p.canReply).map((p) => p.id);
-    if (JSON.stringify(state.replyIds) !== JSON.stringify(replyIds)) {
+    // Keep names as data only, separate from the displayed image and voice routing.
+    const senders = {};
+    for (const photo of photos) {
+      if (typeof photo.sender === "string") senders[photo.id] = photo.sender;
+    }
+    if (
+      JSON.stringify(state.replyIds) !== JSON.stringify(replyIds) ||
+      JSON.stringify(state.senders) !== JSON.stringify(senders)
+    ) {
+      state.senders = senders;
       state.replyIds = replyIds;
       save(state);
     }
