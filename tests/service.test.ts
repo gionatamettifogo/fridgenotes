@@ -156,6 +156,13 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
       navigate({ event: "swipe", payload: { direction } });
     const press = (label: string, action = "press") =>
       navigate({ event: "button", payload: { label, action } });
+    const tap = (x: number) =>
+      navigate({ event: "tap", payload: { x, y: 400 } });
+    expect(tap(479)).toBeNull();
+    expect(tap(159)).toBe(Buffer.from("three").toString("base64"));
+    expect(tap(160)).toBe(Buffer.from("three").toString("base64"));
+    expect(tap(319)).toBe(Buffer.from("three").toString("base64"));
+    expect(tap(320)).toBe(Buffer.from("next").toString("base64"));
     expect(press("DOWN")).toBeNull();
     expect(press("UP", "longPress")).toBeNull();
     expect(press("DOWN+UP", "longPress")).toBeNull();
@@ -419,4 +426,57 @@ test("low battery overlays offline photos and notices only at 0–15%", () => {
   expect(get({ frame: { batteryPercent: 16 }, log: () => {} })).not.toContain(
     draws[0],
   );
+});
+
+test("bottom center likes the displayed photo using only its stored Telegram destination", async () => {
+  const svc = new Service();
+  const key = svc.register("Room");
+  const id = svc.publish(Buffer.from("first"), { chatId: 13, messageId: 77 });
+  svc.publish(Buffer.from("newer"), { chatId: 14, messageId: 78 });
+  const bot = new Bot("test");
+  const calls: unknown[] = [];
+  bot.api.config.use(async (_, method, payload) => {
+    calls.push({ method, payload });
+    return { ok: true, result: true } as any;
+  });
+  configure(bot, svc, () => true);
+  const code = scene("https://example.org", key).apps.photo.sources["app.ts"];
+  const requests: string[] = [];
+  const runtime = {
+    readAsset: () =>
+      JSON.stringify({ selected: id, ids: [2, 1], replyIds: [1, 2] }),
+    httpRequest: (url: string) => {
+      requests.push(url);
+      return { status: 200 };
+    },
+    setNextSleep: () => {},
+  };
+  const output = new Function(
+    "frameos",
+    code.replaceAll("export function", "function") +
+      ';const app={frame:{}};onEvent(app,{event:"tap",payload:{x:240,y:640}});return get(app);',
+  )(runtime);
+  expect(output).toContain("Liked photo #1");
+  expect(requests).toEqual(["https://example.org/api/v1/photos/1/like"]);
+  const call = (token: string) =>
+    svc.handle(
+      new Request(requests[0], {
+        method: "POST",
+        headers: { Authorization: "Bearer " + token },
+        body: JSON.stringify({ chatId: 14, messageId: 78 }),
+      }),
+    );
+  expect((await call("invalid")).status).toBe(401);
+  expect((await call(key)).status).toBe(200);
+  expect(calls).toEqual([
+    {
+      method: "setMessageReaction",
+      payload: {
+        chat_id: 13,
+        message_id: 77,
+        reaction: [{ type: "emoji", emoji: "❤" }],
+      },
+    },
+  ]);
+  svc.db.close();
 });

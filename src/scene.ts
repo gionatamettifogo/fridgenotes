@@ -1,6 +1,6 @@
 import source from "../scenes/photo.js" with { type: "text" };
 
-export const release = { version: "2.4.1", source };
+export const release = { version: "2.4.3", source };
 export const defaults = { interval: 21600, rotate: 270, threshold: 15 };
 
 export function scene(

@@ -8,6 +8,7 @@ const clip = folder + "r.wav";
 const recordKey = "reply";
 let voice = null;
 let notice = "";
+let pendingLike = null;
 function discardClip() {
   try {
     frameos.deleteAsset(clip);
@@ -132,6 +133,7 @@ export function onEvent(app, context) {
   if (context?.event === "close") {
     cancelRecording();
     notice = "";
+    pendingLike = null;
     return false;
   }
   const button =
@@ -160,10 +162,16 @@ export function onEvent(app, context) {
     }
     return true;
   }
-  if (context?.event === "swipe" || context?.event === "button") {
+  // Portrait coordinates are 480 pixels wide. Leave the middle for sync.
+  const x = context?.event === "tap" ? context.payload?.x : undefined;
+  const sideTap = typeof x === "number" && (x < 160 || x >= 320);
+  if (sideTap || context?.event === "swipe" || context?.event === "button") {
     const { direction, label, action } = context.payload;
     let step;
-    if (context.event === "button") {
+    if (sideTap) {
+      // The gallery is ordered newest first.
+      step = x < 160 ? 1 : -1;
+    } else if (context.event === "button") {
       // FrameOS owns long presses and chords.
       if (action !== "press" || (label !== "UP" && label !== "DOWN"))
         return false;
@@ -179,6 +187,15 @@ export function onEvent(app, context) {
     save(state);
     browsing = true;
     return true;
+  }
+  if (x >= 160 && x < 320 && context.payload.y >= 640) {
+    const state = catalog();
+    if (state.selected) {
+      if (state.replyIds?.includes(state.selected))
+        pendingLike = state.selected;
+      else notice = "No reply address";
+      return true;
+    }
   }
   if (app.frame.wifiRssi === null) {
     frameos.dispatch("sceneSettings", { page: "frame" });
@@ -217,6 +234,26 @@ export function get(app) {
 }
 
 function renderView(app) {
+  if (pendingLike) {
+    const id = pendingLike;
+    pendingLike = null;
+    notice = "Like not confirmed";
+    try {
+      const result = frameos.httpRequest(
+        origin + "/api/v1/photos/" + id + "/like",
+        {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer " + key,
+            "Content-Type": "application/json",
+          },
+          body: "{}",
+          timeoutMs: 15000,
+        },
+      );
+      if (result.status === 200) notice = "Liked photo #" + id;
+    } catch (_) {}
+  }
   const panel = voiceView();
   if (panel) return panel;
   const state = catalog();

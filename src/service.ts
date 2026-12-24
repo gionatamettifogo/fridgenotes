@@ -20,6 +20,7 @@ export class Service {
   db: Database;
   updates: Updates;
   voice?: VoiceSender;
+  like?: (source: Source) => Promise<void>;
   private sending = new Set<string>();
   constructor(path = ":memory:") {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
@@ -136,9 +137,9 @@ export class Service {
         ? reply({ ok: true })
         : reply({ error: "Unknown revision" }, 409);
     }
-    const voicePath = path.match(/^\/api\/v1\/photos\/([0-9]+)\/voice$/);
-    if (voicePath && req.method === "POST") {
-      const id = Number(voicePath[1]);
+    const replyPath = path.match(/^\/api\/v1\/photos\/([0-9]+)\/(voice|like)$/);
+    if (replyPath && req.method === "POST") {
+      const id = Number(replyPath[1]);
       const target = this.db
         .query<Source, [number]>(
           "SELECT chat AS chatId,message AS messageId FROM sources WHERE photo=?",
@@ -146,6 +147,15 @@ export class Service {
         .get(id);
       if (!target)
         return reply({ error: "Photo unavailable for replies" }, 404);
+      if (replyPath[2] === "like") {
+        if (!this.like) return reply({ error: "Likes disabled" }, 503);
+        try {
+          await this.like(target);
+          return reply({ ok: true });
+        } catch {
+          return reply({ error: "Reaction failed" }, 502);
+        }
+      }
       if (!this.voice) return reply({ error: "Voice disabled" }, 503);
       const frame = this.db
         .query<{ label: string }, [string]>(

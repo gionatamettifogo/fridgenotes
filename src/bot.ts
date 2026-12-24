@@ -11,6 +11,11 @@ export function configure(
   download: typeof fetch = fetch,
 ) {
   service.voice = telegramVoice(bot);
+  service.like = async ({ chatId, messageId }) => {
+    await bot.api.setMessageReaction(chatId, messageId, [
+      { type: "emoji", emoji: "❤" },
+    ]);
+  };
   bot.command("whoami", (ctx) => ctx.reply(String(ctx.from?.id)));
   bot.use(async (ctx, next) => {
     if (ctx.chat?.type === "private" && ctx.from && allowed(ctx.from.id))

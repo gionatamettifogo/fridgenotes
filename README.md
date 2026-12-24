@@ -1,12 +1,14 @@
 # Fridge Notes
 
-Each frame keeps the 36 newest photos in internal flash. The server assigns increasing IDs and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
+Each frame keeps the 36 newest photos in internal flash. The server assigns increasing IDs and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on a center tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
 
-Press UP or swipe right for an older photo. Press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
+Tap the left third, press UP or swipe right for an older photo. Tap the right third, press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
 At 15% battery or lower, a large [Lucide plug-zap](https://lucide.dev/icons/plug-zap) symbol appears over the lower third of the screen. The frame checks its own battery on each render, including offline browsing. The warning clears on the first render above 15%. Sleeping frames keep their normal wake schedule.
 
 Each new Telegram photo includes a snapshot of the sender’s first and last name when available, limited to 128 characters. Every registered frame gets the name in the gallery manifest and caches it by photo ID in `index.json`. It stays off the display. The name expires with the photo on the server and on the next successful gallery sync. Earlier photos can lack names. Telegram chat and message IDs for voice replies stay on the server. Treat cached devices and backups as private.
+
+Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the original Telegram message for the displayed photo. All frames share the bot’s reaction. Repeated taps keep the same heart. Tap higher in the middle to refresh. During recording any tap cancels.
 
 ## Voice replies and names
 
@@ -47,6 +49,7 @@ A single application instance handles both protocols. The tunnel connector and a
 | POST /telegram/webhook | Telegram secret header | Private-chat messages, serialized with duplicate suppression |
 | GET /api/v1/latest | Device bearer credential | Record check-in and return the newest-first gallery |
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
+| POST /api/v1/photos/{version}/like | Device bearer credential | React to the original Telegram message |
 | POST /api/v1/photos/{version}/voice | Device bearer credential | Send a WAV voice reply for the selected photo |
 | POST /api/v1/ack | Device bearer credential | Record decoded version |
 | POST /api/v1/installed | Device bearer credential | Confirm a specific app revision after gallery sync |
@@ -90,7 +93,7 @@ set deep_sleep_on_battery 0
 set deep_sleep 1
 ```
 
-4. Verify clock synchronization and the next wake time in device logs. FrameOS uses interval timing until its clock synchronizes. Tap to request an extra refresh. Check a photo appears, repeat with Wi-Fi off, then restore Wi-Fi and confirm /frames catches up. Verify the next scheduled wake on battery. Leave the scene selected for scheduled delivery. Repeat with each device's own JSON.
+4. Verify clock synchronization and the next wake time in device logs. FrameOS uses interval timing until its clock synchronizes. Tap the center third to request an extra refresh. Check a photo appears, repeat with Wi-Fi off, then restore Wi-Fi and confirm /frames catches up. Verify the next scheduled wake on battery. Leave the scene selected for scheduled delivery. Repeat with each device's own JSON.
 
 Only outbound HTTPS from the frame is needed after setup. Never expose its local admin API to the internet.
 
@@ -104,7 +107,7 @@ uv run scripts/setup-frame.py /dev/cu.usbmodemXXXX data/scenes/Kitchen.json --in
 
 This configures the Sticky preset, creates an admin password beside the private scene in Kitchen.admin, activates Fridge Notes and enables deep sleep. For managed frames, copy both private files before initialization and use [remote app updates](#remote-app-updates) thereafter. Omit both flags for a manual scene upload. Wake the device first if needed.
 
-On first use, swipe down from the top of the display to choose the 2.4 GHz network and type its password. A tap while disconnected requests that settings page. A failed scheduled connection keeps the existing photo on screen.
+On first use, swipe down from the top of the display to choose the 2.4 GHz network and type its password. A center tap while disconnected requests that settings page. A failed scheduled connection keeps the existing photo on screen.
 
 For a trusted LAN test only, use `bun run frame add Kitchen --lan http://192.168.1.100:3000` with the host's current private IPv4 address. This transmits the credential and image without TLS. Revoke this test registration and generate a fresh HTTPS scene when moving the frame off-site. Keep any firmware backups and admin passwords on the provisioning Mac, outside the server deployment.
 
