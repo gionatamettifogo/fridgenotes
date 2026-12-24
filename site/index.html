@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Fridge Notes · A family photo frame for Telegram</title>
+    <meta
+      name="description"
+      content="Share photos from Telegram with e-paper frames in every kitchen. Pair a private chat or bring the whole family together in a group."
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header>
+      <a class="brand" href="#home"><span>♥</span> Fridge Notes</a>
+      <nav>
+        <a href="#pair">How it works</a><a href="#hardware">Hardware</a
+        ><a class="pill" href="#start">Get started ↗</a>
+      </nav>
+    </header>
+    <main id="home">
+      <section class="hero">
+        <div>
+          <small>Telegram + e-paper</small>
+          <h1>From your phone<br />to <em>their fridge.</em></h1>
+          <p>
+            Keep the family close, one photo at a time. Send a picture in
+            Telegram and it’ll appear on every frame in your family group,
+            wherever they live.
+          </p>
+          <a class="pill" href="#pair">See how it works ↓</a>
+        </div>
+        <figure
+          aria-label="A colorful sailboat illustration in a chat and its actual monochrome conversion on an e-paper frame"
+        >
+          <div class="chat">
+            <img src="lake.svg" alt="A sailboat on a mountain lake" />Sunday on
+            the lake <b>✓✓</b>
+          </div>
+          <div class="frame">
+            <img
+              src="print.png"
+              alt="The same sailboat in dithered black and white"
+            />
+          </div>
+          <span class="heart" aria-hidden="true">♥</span>
+        </figure>
+      </section>
+      <section id="pair">
+        <small>Pairing a prepared frame</small>
+        <h2>One family, many kitchens.</h2>
+        <div class="steps">
+          <article>
+            <img src="wifi.png" alt="Wi-Fi setup screen" />
+            <h3>1. Connect to Wi-Fi</h3>
+            <p>
+              Swipe down, choose a 2.4 GHz network and enter the password. Tap
+              the center of the screen.
+            </p>
+          </article>
+          <article>
+            <img src="pair.png" alt="Sample pairing screen with a demo QR" />
+            <h3>2. Pick a chat</h3>
+            <p>
+              Scan the QR on your own frame within 30 minutes. Tap
+              <strong>Start</strong> in Telegram, choose a private chat or
+              group, then tap <strong>Connect frame</strong> and give it a name.
+            </p>
+          </article>
+          <article>
+            <img src="ready.png" alt="Waiting for a photo" />
+            <h3>3. Send a photo</h3>
+            <p>
+              Post a photo in that chat. Frames check every six hours. Tap the
+              center to fetch it sooner. Pair another frame to the same chat to
+              share the gallery.
+            </p>
+          </article>
+        </div>
+      </section>
+      <aside>
+        <span aria-hidden="true">♥</span>
+        <div>
+          <h2>Send a little love back.</h2>
+          <p>
+            Tap the bottom center to like a photo. Press the AI button briefly
+            to record a voice reply and again to send it. Tap left or right to
+            revisit the last 36 photos, even offline.
+          </p>
+        </div>
+      </aside>
+      <section id="start">
+        <small>Free and open source</small>
+        <h2>Set up your first frame.</h2>
+        <a
+          id="hardware"
+          href="https://www.seeedstudio.com/reTerminal-Sticky-p-6861.html"
+        >
+          <img src="seeed.jpg" alt="Seeed Studio" />
+          <div>
+            <h3>Seeed Studio reTerminal Sticky</h3>
+            <p>A magnetic e-paper display, sold separately.</p>
+          </div>
+          <strong>Buy from Seeed Studio ↗</strong></a
+        >
+        <div class="options">
+          <article>
+            <h3>Use the free service</h3>
+            <p>
+              Already see Fridge Notes on your screen?
+              <a href="#pair">Pair it now</a>. For a new Sticky, get a private
+              setup file for each device from the service operator before
+              flashing. Registration is currently manual.
+            </p>
+          </article>
+          <article>
+            <h3>Host your own</h3>
+            <p>
+              Create your own bot with
+              <a href="https://t.me/BotFather">BotFather</a> and run Fridge
+              Notes on a server with a public HTTPS address. Your frames only
+              need outbound internet access.
+              <a href="../docs/server.md">Read the server guide</a>.
+            </p>
+          </article>
+        </div>
+        <details>
+          <summary>How do I install it myself?</summary>
+          <p>
+            Open the Fridge Notes repository in Claude Code or Codex and ask
+            “Read <a href="../AGENTS.md">AGENTS.md</a> and guide me through
+            setting up one frame.” Choose hosted or self-hosted. Keep
+            credentials out of the conversation.
+          </p>
+          <p>
+            Flashing erases the factory system. Back up first. In Chrome or
+            Edge, use the
+            <a href="https://flash.frameos.net/">FrameOS USB flasher</a> in
+            standalone mode for the Sticky. Close the flasher, then install your
+            device’s private scene using the USB setup script in the repository.
+            Follow the <a href="../docs/diy.md">DIY guide</a> for exact steps.
+          </p>
+        </details>
+        <details>
+          <summary>Who can see my photos?</summary>
+          <p>
+            Every chat has its own gallery. Pair only in trusted chats. Photos
+            go through Telegram and the service operator’s server, and frames
+            store local copies. Before giving a frame away, send
+            <code>/unpair Kitchen</code> with its actual name and refresh it
+            online until it shows a new pairing screen.
+          </p>
+        </details>
+      </section>
+    </main>
+    <footer>
+      Fridge Notes · <a href="../LICENSE">MIT licensed</a>
+      <span>Independent community project</span>
+    </footer>
+  </body>
+</html>
