@@ -2,7 +2,7 @@
 
 Each frame keeps the 36 newest photos in internal flash. The server assigns increasing IDs and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
 
-Swipe right across the middle of the screen for older photos and left for newer ones. Swipes use the local cache. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
+Press UP or swipe right for an older photo. Press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
 ## Development
 

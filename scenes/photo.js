@@ -24,14 +24,20 @@ function image(id) {
 }
 
 export function onEvent(app, context) {
-  if (context?.event === "swipe") {
-    const direction = context.payload.direction;
-    if (direction !== "left" && direction !== "right") return false;
+  if (context?.event === "swipe" || context?.event === "button") {
+    const { direction, label, action } = context.payload;
+    let step;
+    if (context.event === "button") {
+      // FrameOS owns long presses, chords and the voice button.
+      if (action !== "press" || (label !== "UP" && label !== "DOWN"))
+        return false;
+      step = label === "UP" ? 1 : -1;
+    } else {
+      if (direction !== "left" && direction !== "right") return false;
+      step = direction === "right" ? 1 : -1;
+    }
     const state = catalog();
-    const next =
-      state.ids[
-        state.ids.indexOf(state.selected) + (direction === "right" ? 1 : -1)
-      ];
+    const next = state.ids[state.ids.indexOf(state.selected) + step];
     if (!next) return false;
     state.selected = next;
     save(state);

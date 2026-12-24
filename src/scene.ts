@@ -4,9 +4,9 @@ export function scene(origin: string, key: string) {
   const config = {
     name: "Fridge Notes",
     category: "data",
-    version: "2.0.0",
+    version: "2.1.0",
     fields: [],
-    events: ["tap", "swipe"],
+    events: ["tap", "swipe", "button"],
     output: [{ name: "image", type: "image" }],
   };
   const code =

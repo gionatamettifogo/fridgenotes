@@ -138,13 +138,24 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     broken = false;
     expect(wake()).not.toBe(old);
     expect(svc.frames()[0].ack).toBe(latest);
-    const swipe = (direction: string) =>
+    expect(definition.apps.photo.events).toContain("button");
+    const navigate = (context: object) =>
       new Function(
         "frameos",
-        "direction",
+        "context",
         code.replaceAll("export function", "function") +
-          ";const app={frame:{},log:()=>{}};return onEvent(app,{event:'swipe',payload:{direction}})?get(app):null",
-      )(runtime, direction);
+          ";const app={frame:{},log:()=>{}};return onEvent(app,context)?get(app):null",
+      )(runtime, context);
+    const swipe = (direction: string) =>
+      navigate({ event: "swipe", payload: { direction } });
+    const press = (label: string, action = "press") =>
+      navigate({ event: "button", payload: { label, action } });
+    expect(press("DOWN")).toBeNull();
+    expect(press("UP", "longPress")).toBeNull();
+    expect(press("DOWN+UP", "longPress")).toBeNull();
+    expect(press("AI")).toBeNull();
+    expect(press("UP")).toBe(Buffer.from("three").toString("base64"));
+    expect(press("DOWN")).toBe(Buffer.from("next").toString("base64"));
     expect([...files.keys()].filter((k) => k.endsWith(".png")).sort()).toEqual([
       "00001.png",
       "00002.png",
@@ -206,7 +217,11 @@ test("Telegram only publishes authorized private messages and reports pending de
           file_path: "test.png",
         },
       } as any;
-    if (method === "sendPhoto" && "reply_parameters" in payload && "caption" in payload) {
+    if (
+      method === "sendPhoto" &&
+      "reply_parameters" in payload &&
+      "caption" in payload
+    ) {
       replyTo = payload.reply_parameters?.message_id;
       replies.push(payload.caption ?? "");
     }
