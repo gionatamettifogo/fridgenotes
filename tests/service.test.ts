@@ -356,3 +356,47 @@ test("friendly delivery and rename use only display names", () => {
   expect(svc.frames().find((f) => f.id === "Kitchen")?.name).toBe("Studio");
   svc.db.close();
 });
+
+test("low battery overlays offline photos and notices only at 0–15%", () => {
+  const source = scene("https://example.org", "test").apps.photo.sources[
+    "app.ts"
+  ];
+  const photo = { id: 1 };
+  let cached = true;
+  const draws: string[] = [];
+  const runtime = {
+    readAsset: () => JSON.stringify({ ids: [1], selected: 1 }),
+    loadAssetImage: () => (cached ? photo : null),
+    httpRequest: () => ({ status: 503 }),
+    draw: (image: unknown, svg: string) => {
+      expect(image).toBe(photo);
+      draws.push(svg);
+    },
+  };
+  const get = new Function(
+    "frameos",
+    source.replaceAll("export function", "function") + ";return get",
+  )(runtime);
+  for (const batteryPercent of [
+    16,
+    100,
+    undefined,
+    null,
+    -1,
+    NaN,
+    15.1,
+    15,
+    0,
+  ]) {
+    expect(get({ frame: { batteryPercent }, log: () => {} })).toBe(photo);
+  }
+  expect(draws).toHaveLength(2);
+  expect(draws[0]).toContain('x="138" y="603"');
+  cached = false;
+  expect(get({ frame: { batteryPercent: 15 }, log: () => {} })).toContain(
+    draws[0],
+  );
+  expect(get({ frame: { batteryPercent: 16 }, log: () => {} })).not.toContain(
+    draws[0],
+  );
+});

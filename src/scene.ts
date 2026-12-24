@@ -4,7 +4,7 @@ export function scene(origin: string, key: string) {
   const config = {
     name: "Fridge Notes",
     category: "data",
-    version: "2.2.0",
+    version: "2.3.0",
     fields: [],
     events: ["tap", "swipe", "button", "close"],
     permissions: ["microphone", "assets-write"],

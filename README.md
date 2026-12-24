@@ -4,6 +4,8 @@ Each frame keeps the 36 newest photos in internal flash. The server assigns incr
 
 Press UP or swipe right for an older photo. Press DOWN or swipe left for a newer one. Both use the local cache and stop at the ends. Long presses retain their FrameOS functions. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
+At 15% battery or lower, a large battery symbol appears over the lower third of the screen. The frame checks its own battery on each render, including offline browsing. The warning clears on the first render above 15%. Sleeping frames keep their normal wake schedule.
+
 ## Voice replies and names
 
 On a photo received after voice support was installed, press the AI button briefly to start recording. Press it again to send a voice reply to the original photo in the sender's private Telegram chat. Tap the screen to cancel. A long press remains reserved for FrameOS voice chat. At 60 seconds recording stops. Press AI within 30 seconds to send or the take is discarded. The frame keeps the selected photo fixed while recording. Older photos without a saved Telegram message cannot receive replies.

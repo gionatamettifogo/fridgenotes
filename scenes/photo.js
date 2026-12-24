@@ -32,7 +32,7 @@ function message(title, detail, footer) {
       <text x="240" y="215" font-size="24">FRIDGE NOTES</text>
       <text x="240" y="353" font-size="36">${title}</text>
       <text x="240" y="423" font-size="21">${detail}</text>
-      <text x="240" y="650" font-size="19">${footer}</text>
+      <text x="240" y="548" font-size="19">${footer}</text>
     </g>
   </svg>`;
 }
@@ -188,7 +188,28 @@ export function onEvent(app, context) {
   return true;
 }
 
+// Center the warning at (240, 667), halfway down the lower third.
+// A white surround keeps the black silhouette legible on dithered photos.
+const lowBatteryIcon = `<g>
+  <rect x="138" y="603" width="204" height="128" rx="25" fill="white"/>
+  <rect x="154" y="619" width="148" height="96" rx="18" fill="black"/>
+  <rect x="167" y="632" width="122" height="70" rx="7" fill="white"/>
+  <rect x="181" y="645" width="14" height="44" rx="7" fill="black"/>
+  <rect x="312" y="648" width="14" height="38" rx="7" fill="black"/>
+</g>`;
+
 export function get(app) {
+  const view = renderView(app);
+  const level = app.frame.batteryPercent;
+  if (typeof level === "number" && level >= 0 && level <= 15) {
+    if (typeof view === "string")
+      return view.replace("</svg>", lowBatteryIcon + "</svg>");
+    frameos.draw(view, lowBatteryIcon);
+  }
+  return view;
+}
+
+function renderView(app) {
   const panel = voiceView();
   if (panel) return panel;
   const state = catalog();
@@ -266,7 +287,7 @@ export function get(app) {
       <text x="240" y="270" font-size="24">FRIDGE NOTES</text>
       <text x="240" y="367" font-size="38">${offline ? "Connect to Wi-Fi" : "Waiting for a photo"}</text>
       <text x="240" y="423" font-size="21">${offline ? "Swipe down to choose a network." : "Send a photo and tap to refresh."}</text>
-      <text x="240" y="733" font-size="17">Swipe down for Wi-Fi settings</text>
+      <text x="240" y="765" font-size="17">Swipe down for Wi-Fi settings</text>
     </g>
   </svg>`;
 }
