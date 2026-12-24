@@ -15,7 +15,14 @@ const links = (html: string) =>
   html
     .replace(/href="([^":]+?)\.md(?=["#])/g, 'href="$1.html"')
     .replace(/href="(\.\.\/)?LICENSE"/g, 'href="$1LICENSE.html"');
-const home = await Bun.file("site/index.html").text();
+let home = await Bun.file("site/index.html").text();
+const repository = process.env.GITHUB_REPOSITORY_URL;
+if (
+  repository &&
+  /^https:\/\/github\.com\/[a-zA-Z0-9-]+\/[a-zA-Z0-9_.-]+$/.test(repository)
+) {
+  home = home.replace('hidden href="#repository"', `href="${repository}"`);
+}
 pages.set("index.html", links(home.replaceAll('href="../', 'href="')));
 
 for (const file of [

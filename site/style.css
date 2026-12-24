@@ -169,3 +169,26 @@ footer {
     text-align: left;
   }
 }
+
+.setup {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  margin: 0 auto 24px;
+  text-align: left;
+  font-size: 16px;
+}
+.github:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 650;
+  text-decoration: none;
+  padding: 10px 0;
+}
+@media (max-width: 700px) {
+  .setup {
+    display: block;
+  }
+}
