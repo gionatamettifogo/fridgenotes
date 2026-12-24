@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-test("portrait photos are letterboxed, metadata stripped, invalid inputs rejected", async () => {
+test("portrait photos fill the panel, metadata stripped, invalid inputs rejected", async () => {
   const bytes = await sharp({
     create: { width: 90, height: 160, channels: 3, background: "red" },
   })
@@ -14,13 +14,13 @@ test("portrait photos are letterboxed, metadata stripped, invalid inputs rejecte
     .toBuffer();
   const result = sharp(await prepare(bytes));
   expect(await result.metadata()).toMatchObject({
-    width: 800,
-    height: 480,
+    width: 480,
+    height: 800,
     format: "png",
   });
   const pixels = await result.raw().toBuffer();
-  expect(pixels[0]).toBe(255);
-  expect(pixels[400 * 3]).toBeLessThan(255);
+  expect([...new Set(pixels)].sort()).toEqual([0, 255]);
+  expect(pixels.subarray(0, 480).includes(0)).toBeTrue();
   await expect(prepare(Buffer.from("garbage"))).rejects.toThrow();
 });
 
@@ -47,7 +47,7 @@ test("three independent frames, newest wins and old acknowledgments are rejected
   expect(svc.frames().filter((f) => f.ack === first)).toHaveLength(1);
   svc.publish(Buffer.from("two"));
   const last = svc.publish(Buffer.from("three"));
-  expect((await call(keys[1], "photos/" + first)).status).toBe(404);
+  expect((await call(keys[1], "photos/" + first)).status).toBe(200);
   expect((await call(keys[1], "ack", first)).status).toBe(409);
   for (const key of keys) await call(key, "ack", last);
   expect(
@@ -109,6 +109,7 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
         return { status: 200, body, saved: !!o.saveBase64Field };
       },
       readAsset: (path: string) => files.get(path),
+      deleteAsset: (path: string) => files.delete(path),
       // FrameOS limits internal filenames including the scene directory and terminator.
       writeAsset: (path: string, text: string) =>
         Buffer.byteLength(`/a/scenes/${definition.id}/${path}`) < 32 &&
@@ -128,6 +129,8 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     expect(svc.frames()[0]).toMatchObject({ ack: id, battery: 57 });
     expect(wake()).toBe(old);
     expect(downloads).toBe(1);
+    svc.publish(Buffer.from("two"));
+    svc.publish(Buffer.from("three"));
     const latest = svc.publish(Buffer.from("next"));
     broken = true;
     expect(wake()).toBe(old);
@@ -135,6 +138,31 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
     broken = false;
     expect(wake()).not.toBe(old);
     expect(svc.frames()[0].ack).toBe(latest);
+    const swipe = (direction: string) =>
+      new Function(
+        "frameos",
+        "direction",
+        code.replaceAll("export function", "function") +
+          ";const app={frame:{},log:()=>{}};return onEvent(app,{event:'swipe',payload:{direction}})?get(app):null",
+      )(runtime, direction);
+    expect([...files.keys()].filter((k) => k.endsWith(".png")).sort()).toEqual([
+      "00001.png",
+      "00002.png",
+      "00003.png",
+      "00004.png",
+    ]);
+    expect(swipe("right")).toBe(Buffer.from("three").toString("base64"));
+    expect(swipe("right")).toBe(Buffer.from("two").toString("base64"));
+    expect(swipe("left")).toBe(Buffer.from("three").toString("base64"));
+    expect(wake()).toBe(Buffer.from("three").toString("base64"));
+    for (let i = 5; i <= 40; i++) svc.publish(Buffer.from(String(i)));
+    expect(wake()).toBe(Buffer.from("40").toString("base64"));
+    expect(files.has("00004.png")).toBeFalse();
+    expect(files.has("00005.png")).toBeTrue();
+    expect(files.size).toBe(37);
+    expect(svc.db.query("select count(*) n from photos").get()).toEqual({
+      n: 36,
+    });
   } finally {
     child.kill();
     await child.exited;
@@ -157,6 +185,7 @@ test("Telegram only publishes authorized private messages and reports pending de
     .toBuffer();
   const bot = new Bot("test");
   const replies: string[] = [];
+  let replyTo: number | undefined;
   const from = { id: 10, is_bot: false, first_name: "Sender" };
   bot.botInfo = {
     ...from,
@@ -177,6 +206,10 @@ test("Telegram only publishes authorized private messages and reports pending de
           file_path: "test.png",
         },
       } as any;
+    if (method === "sendPhoto" && "reply_parameters" in payload && "caption" in payload) {
+      replyTo = payload.reply_parameters?.message_id;
+      replies.push(payload.caption ?? "");
+    }
     if (method === "sendMessage" && "text" in payload)
       replies.push(payload.text ?? "");
     return { ok: true, result: true } as any;
@@ -206,6 +239,7 @@ test("Telegram only publishes authorized private messages and reports pending de
   await bot.handleUpdate({ update_id: 2, message: { ...base, photo } });
   expect(service.latest()).toBe(1);
   expect(replies[0]).toContain("3 frames");
+  expect(replyTo).toBe(12);
   await bot.handleUpdate({
     update_id: 3,
     message: {

@@ -18,7 +18,7 @@ parser.add_argument("scene", type=Path)
 parser.add_argument("--initialize", action="store_true", help="Configure a fresh Sticky and set an admin password")
 args = parser.parse_args()
 scene = args.scene.read_bytes()
-if json.loads(scene)["id"] != "fridge-notes":
+if json.loads(scene)["id"] != "notes":
     raise ValueError("Expected a Fridge Notes scene")
 password_file = args.scene.with_suffix(".admin")
 port = serial.Serial(port=None, baudrate=115200, timeout=0.25, write_timeout=15)
@@ -62,6 +62,8 @@ with port:
         setting("hardware", "seeed_reterminal_sticky")
         # The Sticky preset points scene assets at the microSD slot even when empty.
         setting("assets_sd", "0")
+        setting("auto_rotate", "0")
+        setting("rotate", "90")
         setting("admin_user", "admin")
         setting("admin_pass", password_file.read_text().strip())
         setting("admin_auth", "1")

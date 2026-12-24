@@ -2,29 +2,10 @@ import { Database } from "bun:sqlite";
 import { createHash, randomBytes } from "node:crypto";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
-import sharp from "sharp";
+import { fileName } from "./photo";
+export { prepare, MAX_BYTES } from "./photo";
 
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-export const MAX_BYTES = 10 * 1024 * 1024;
-
-export async function prepare(bytes: Buffer) {
-  if (bytes.length > MAX_BYTES) throw Error("Image too large");
-  const input = sharp(bytes, {
-    limitInputPixels: 32_000_000,
-    failOn: "warning",
-  });
-  const meta = await input.metadata();
-  if (!["jpeg", "png"].includes(meta.format ?? "") || (meta.pages ?? 1) > 1)
-    throw Error("Expected JPEG or PNG");
-  return input
-    .rotate()
-    .flatten({ background: "white" })
-    .resize(800, 480, { fit: "contain", background: "white" })
-    .greyscale()
-    .png()
-    .toBuffer();
-}
-
 type Frame = {
   name: string;
   seen: number | null;
@@ -78,7 +59,7 @@ export class Service {
         this.db.run("INSERT INTO photos(content) VALUES(?)", [photo])
           .lastInsertRowid,
       );
-      this.db.run("DELETE FROM photos WHERE id < ?", [id]);
+      this.db.run("DELETE FROM photos WHERE id <= ?", [id - 36]);
       return id;
     })();
   }
@@ -103,9 +84,15 @@ export class Service {
         "UPDATE frames SET seen=?,battery=COALESCE(?,battery) WHERE digest=?",
         [Date.now(), level, digest],
       );
-      return reply({ version: this.latest(), now: Date.now() });
+      const photos = this.db
+        .query<{ id: number }, []>(
+          "SELECT id FROM photos ORDER BY id DESC LIMIT 36",
+        )
+        .all()
+        .map((row) => ({ id: row.id, name: fileName(row.id) }));
+      return reply({ version: photos[0]?.id ?? null, photos, now: Date.now() });
     }
-    const match = path.match(/^\/api\/v1\/photos\/(\d+)$/);
+    const match = path.match(/^\/api\/v1\/photos\/(\d+)(?:\.png)?$/);
     if (match && req.method === "GET") {
       const row = this.db
         .query<{ content: Uint8Array }, [string]>(
@@ -113,7 +100,10 @@ export class Service {
         )
         .get(match[1]);
       return row
-        ? reply({ image: Buffer.from(row.content).toString("base64") })
+        ? reply({
+            name: fileName(Number(match[1])),
+            image: Buffer.from(row.content).toString("base64"),
+          })
         : reply({ error: "Outdated" }, 404);
     }
     if (path === "/api/v1/ack" && req.method === "POST") {

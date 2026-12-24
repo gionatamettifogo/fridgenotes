@@ -1,4 +1,5 @@
-import { Bot } from "grammy";
+import { fileName } from "./photo";
+import { Bot, InputFile } from "grammy";
 import { MAX_BYTES, prepare, Service } from "./service";
 
 export function configure(
@@ -40,6 +41,7 @@ export function configure(
     if (!file || (file.file_size ?? 0) > MAX_BYTES)
       return ctx.reply("Send a JPEG or PNG up to 10 MiB.");
     let id: number;
+    let photo: Buffer;
     try {
       const { file_path } = await ctx.api.getFile(file.file_id);
       if (!file_path) throw Error();
@@ -49,16 +51,27 @@ export function configure(
       );
       if (!res.ok || Number(res.headers.get("content-length")) > MAX_BYTES)
         throw Error();
-      id = service.publish(await prepare(Buffer.from(await res.arrayBuffer())));
+      photo = await prepare(Buffer.from(await res.arrayBuffer()));
+      id = service.publish(photo);
     } catch {
       return ctx.reply(
         "Could not publish that image. Try a JPEG or PNG up to 10 MiB and 32 megapixels.",
       );
     }
     const next = new Date((Math.floor(Date.now() / 21600000) + 1) * 21600000);
-    await ctx.reply(
-      `Photo #${id} published for ${service.frames().length} frames. Next check at ${next.toISOString().slice(11, 16)} UTC. /status for delivery.`,
-    );
+    const caption = `Photo #${id} published for ${service.frames().length} frames. Next check at ${next.toISOString().slice(11, 16)} UTC. /status for delivery.`;
+    const reply_parameters = {
+      message_id: ctx.message.message_id,
+      allow_sending_without_reply: true,
+    };
+    try {
+      await ctx.replyWithPhoto(new InputFile(photo, fileName(id)), {
+        caption,
+        reply_parameters,
+      });
+    } catch {
+      await ctx.reply(caption, { reply_parameters });
+    }
   });
   bot.catch(() => console.error("Telegram update failed"));
   return bot;

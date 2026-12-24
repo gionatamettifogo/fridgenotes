@@ -1,6 +1,8 @@
 # Fridge Notes
 
-One Telegram photo goes to every registered reTerminal Sticky. Frames fetch the latest version independently at 00:00, 06:00, 12:00 and 18:00 UTC. Sending several images between checks replaces the pending image each time. The server keeps only the latest photo. Each device alternates between two local image files so a failed download can leave the old picture visible.
+Each frame keeps the 36 newest photos in internal flash. The server assigns increasing IDs and serves them as `00001.png`, `00002.png`, etc. Numbers continue after eviction. Frames check at 00:00, 06:00, 12:00 and 18:00 UTC and on tap. A sleeping frame displays new arrivals on the next sync. It opens the newest image and caches the other arrivals. Large backlogs may need several short wakes.
+
+Swipe right across the middle of the screen for older photos and left for newer ones. Swipes use the local cache. The selection persists until a newer photo arrives. Edge gestures belong to FrameOS.
 
 ## Development
 
@@ -8,7 +10,7 @@ Use Bun 1.4.4 or compatible. Run `bun install --frozen-lockfile`. On a fresh che
 
 **An empty TELEGRAM_ALLOWED_USER_IDS allows anyone in a private chat to publish photos and see frame status.** To restrict access, send /whoami and enter comma-separated numeric IDs in that setting. Local edits take effect on the next message. Restart after changing the token. Docker Compose reads environment variables at container creation, so repeat `docker compose up -d` after editing .env.
 
-Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames and /status show last check-in, battery when reported and whether the frame decoded the latest image. Loaded means decoded by the scene, without physical panel confirmation. Photos are auto-oriented, flattened on white, fitted inside 800 × 480 and converted to grayscale. FrameOS handles panel quantization.
+Send a photo or JPEG/PNG document up to 10 MiB and 32 megapixels. /frames and /status show last check-in, battery when reported and whether the frame decoded the latest image. Loaded means decoded by the scene, without physical panel confirmation. The bot replies to the original message with the processed photo and publication caption. Telegram may recompress that preview. The server auto-orients, flattens transparency on white, center-crops to fill 480 × 800 without stretching and applies serpentine Stucki error diffusion for the monochrome FrameOS driver. The frame gets the lossless PNG.
 
 Run `bun run check` and `bun test` (requires curl). Tests simulate Telegram and frame APIs without contacting Telegram or changing your database.
 
@@ -30,7 +32,7 @@ A single application instance handles both protocols. The tunnel connector and a
 | --- | --- | --- |
 | GET /healthz | Public | Basic process liveness |
 | POST /telegram/webhook | Telegram secret header | Private-chat messages, serialized with duplicate suppression |
-| GET /api/v1/latest | Device bearer credential | Record check-in and return newest version |
+| GET /api/v1/latest | Device bearer credential | Record check-in and return the newest-first gallery |
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
 | POST /api/v1/ack | Device bearer credential | Record decoded version |
 
@@ -58,10 +60,12 @@ curl -fu admin http://sticky.local/status
 curl -fu admin -H 'Content-Type: application/json' --data-binary @data/scenes/Kitchen.json 'http://sticky.local/api/frames/ID/scenes?activate=1'
 ```
 
-3. Use landscape orientation and leave Fridge Notes active. Configure the [FrameOS USB console](https://github.com/FrameOS/frameos/blob/main/embedded/esp32/README.md) with the following commands. Disable SD asset storage after choosing the Sticky preset so the cache uses internal flash even with an empty card slot. These are device settings, separate from the scene's 21600-second refresh interval.
+3. Use portrait orientation and leave Fridge Notes active. Configure the [FrameOS USB console](https://github.com/FrameOS/frameos/blob/main/embedded/esp32/README.md) with the following commands. Disable SD asset storage after choosing the Sticky preset so the cache uses internal flash even with an empty card slot. These are device settings, separate from the scene's 21600-second refresh interval.
 
 ```
 set assets_sd 0
+set auto_rotate 0
+set rotate 90
 set time_zone UTC
 set wake_schedule 1
 set wake_check 0
