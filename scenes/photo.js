@@ -1,6 +1,7 @@
 // FrameOS QuickJS. The provisioning CLI embeds this device's origin and key.
 // Files and selection survive deep sleep. Only a swipe bypasses network sync.
 let browsing = false;
+let tapped = false;
 // The ESP32 recorder writes to the assets root. Use the same explicit directory
 // for the gallery and voice uploads so existing photos stay in place.
 const folder = "scenes/notes/";
@@ -220,6 +221,7 @@ export function onEvent(app, context) {
     frameos.dispatch("sceneSettings", { page: "frame" });
     return false;
   }
+  tapped = context?.event === "tap";
   browsing = false;
   return true;
 }
@@ -251,8 +253,39 @@ export function get(app) {
   return view;
 }
 
+// Integer modules and a four-module clear margin keep camera scans reliable.
+function qrImage(rows) {
+  if (
+    !Array.isArray(rows) ||
+    rows.length < 21 ||
+    rows.length > 49 ||
+    !rows.every(
+      (row) =>
+        typeof row === "string" &&
+        row.length === rows.length &&
+        /^[01]+$/.test(row),
+    )
+  )
+    return "";
+  const size = rows.length;
+  const scale = Math.floor(380 / (size + 8));
+  let path = "";
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size;) {
+      if (rows[y][x] === "0") {
+        x++;
+        continue;
+      }
+      const start = x;
+      while (x < size && rows[y][x] === "1") x++;
+      path += "M" + start + " " + y + "h" + (x - start) + "v1H" + start + "Z";
+    }
+  }
+  return `<path fill="black" transform="translate(${Math.round(240 - (size * scale) / 2)} ${Math.round(312 - (size * scale) / 2)}) scale(${scale})" d="${path}"/>`;
+}
+
 // Do not request a ticket until both indexed and orphaned files are gone.
-function pairingScreen(state, challenge, request) {
+function pairingScreen(state, challenge, request, refresh) {
   const paths = state.ids.map(name);
   const empty = { ids: [], selected: null, confirmed: state.confirmed };
   for (const field of Object.keys(state)) delete state[field];
@@ -283,10 +316,16 @@ function pairingScreen(state, challenge, request) {
     );
   }
   try {
-    const { code, bot } = JSON.parse(
-      request("pair", { method: "POST", body: JSON.stringify({ challenge }) })
-        .body,
+    const { code, bot, qr, poll, expired } = JSON.parse(
+      request("pair", {
+        method: "POST",
+        body: JSON.stringify({
+          challenge,
+          pollOnly: !refresh && (!revision || state.confirmed === revision),
+        }),
+      }).body,
     );
+    if (expired) return message("Code expired", "Tap for a new QR code.", "");
     if (!/^\d{6}$/.test(code) || !/^\w{1,32}$/.test(bot))
       throw Error("Invalid code");
     if (revision && state.confirmed !== revision) {
@@ -297,16 +336,18 @@ function pairingScreen(state, challenge, request) {
       state.confirmed = revision;
       save(state);
     }
+    if (poll) frameos.setNextSleep(10);
     return `<svg xmlns="http://www.w3.org/2000/svg" width="480" height="800">
       <rect width="480" height="800" fill="white"/>
       <g text-anchor="middle" fill="black">
-      <text x="240" y="146" font-size="24">FRIDGE NOTES</text>
-      <text x="240" y="242" font-size="32">Connect this frame</text>
-      <text x="240" y="316" font-size="20">In a Telegram chat with</text>
-      <text x="240" y="356" font-size="22">@${bot}</text>
-      <text x="240" y="449" font-size="48">/pair ${code}</text>
-      <text x="240" y="529" font-size="20">Code expires after 15 minutes</text>
-      <text x="240" y="580" font-size="20">Tap to refresh or finish pairing</text>
+      <text x="240" y="52" font-size="18">FRIDGE NOTES</text>
+      <text x="240" y="104" font-size="34">Connect this frame</text>
+      ${qrImage(qr)}
+      <text x="240" y="521" font-size="22">Scan with your phone</text>
+      <text x="240" y="554" font-size="18">or send @${bot}</text>
+      <text x="240" y="605" font-size="36">/pair ${code}</text>
+      <text x="240" y="733" font-size="19">Code valid for 30 minutes</text>
+      <text x="240" y="765" font-size="19">Tap to refresh or finish pairing</text>
       </g></svg>`;
   } catch (_) {
     return message(
@@ -369,10 +410,12 @@ function renderView(app, state) {
     if (res.status !== 200) throw Error("Request failed: " + res.status);
     return res;
   }
+  const refresh = tapped;
+  tapped = false;
   let current = null;
   try {
     const { version, photos, challenge } = JSON.parse(request("latest").body);
-    if (challenge) return pairingScreen(state, challenge, request);
+    if (challenge) return pairingScreen(state, challenge, request, refresh);
     const wanted = photos.map((p) => p.id);
     const replyIds = photos.filter((p) => p.canReply).map((p) => p.id);
     // Keep names as data only, separate from the displayed image and voice routing.

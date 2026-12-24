@@ -186,9 +186,16 @@ export class Service {
     const gallery = device.gallery;
     if (path === "/api/v1/pair" && req.method === "POST") {
       const body = await req.json().catch(() => null);
-      const code = this.pairing.issue(device.name, key, body?.challenge);
-      return code
-        ? reply({ code, bot: this.botName })
+      if (body?.pollOnly === true && this.pairing.expired(device.name))
+        return reply({ expired: true });
+      const screen = this.pairing.screen(
+        device.name,
+        key,
+        body?.challenge,
+        this.botName,
+      );
+      return screen
+        ? reply(screen)
         : reply({ error: "Check pairing status" }, 409);
     }
     if (gallery === null && path === "/api/v1/latest" && req.method === "GET")

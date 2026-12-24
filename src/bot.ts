@@ -1,3 +1,4 @@
+import { qrPairing } from "./qr";
 import { frameSummary, renameFrame } from "./frames";
 import { telegramVoice } from "./voice";
 import { fileName } from "./photo";
@@ -42,9 +43,10 @@ export function configure(
   bot.use(async (ctx, next) => {
     if (ctx.from && allowed(ctx.from.id)) await next();
   });
+  qrPairing(bot, service);
   bot.command(["start", "help"], (ctx) =>
     ctx.reply(
-      "This chat has its own gallery of 36 photos. Everyone here can send photos and manage its frames. Voice replies and hearts return here.\n\n" +
+      "Scan the QR code on a frame and tap Start to connect it. This chat has its own gallery of 36 photos. Everyone here can send photos and manage its frames. Voice replies and hearts return here.\n\n" +
         "/pair 123456 — use the code on a frame\n/frames — check delivery\n/rename Kitchen Family room\n/unpair Kitchen — disconnect and clear on next sync\n\n" +
         "Send a photo, JPEG or PNG. In groups with Telegram privacy mode enabled, reply to this message with a photo.",
     ),
@@ -63,11 +65,15 @@ export function configure(
         "Code unavailable or too many tries. Tap the frame to check its code. After repeated attempts wait 15 minutes.",
       );
     if (args[3] && service.rename(result.frame, args[3], chat))
-      return ctx.reply("Connected " + args[3] + ". Tap the frame to sync.");
+      return ctx.reply(
+        "Connected " +
+          args[3] +
+          ". The frame will sync automatically, or tap to refresh.",
+      );
     const prompt = await ctx.reply(
       "Connected as " +
         result.label +
-        ". Tap the frame to sync. Reply to this message with a unique name, or use /rename later.",
+        ". The frame will sync automatically, or tap to refresh. Reply to this message with a unique name, or use /rename later.",
       {
         reply_parameters: {
           message_id: ctx.message!.message_id,

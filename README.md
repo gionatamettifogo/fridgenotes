@@ -15,8 +15,8 @@ Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the 
 Each Telegram private chat, group or supergroup has an independent 36-photo gallery. A frame belongs to one chat at a time. Each new gallery starts at #1. Captions, /frames, cached filenames and replies use the same chat-specific numbers. Pairing or removing a frame does not reset them. Existing galleries keep their earlier numbers and continue from their highest number. Database IDs remain globally unique and internal. No inbound connection to a frame is required.
 
 1. For a group, add the bot and allow it to send text, photos, voice messages and heart reactions. To receive ordinary group photos, disable group privacy for this bot using /setprivacy in BotFather. Re-add the bot if necessary. With privacy enabled, reply to the bot’s /help response with a photo. [Telegram group privacy](https://core.telegram.org/bots/features#privacy-mode)
-2. Provision each frame once. When it connects to Wi-Fi, enter the displayed command in the desired chat, for example `/pair 123456`. Use `/pair@your_bot 123456` to address one bot explicitly. Only share the code in the intended chat. Each code can be used once within 15 minutes. Tap the frame to refresh an expired code. Five failed guesses per Telegram account or 60 across the service in 15 minutes temporarily pause pairing attempts.
-3. Reply to the bot’s naming prompt, or use `/pair 123456 Living room` in one step. Tap the frame to sync. Repeat with each additional frame. Photos are accepted when at least one frame is paired. The bot ignores ordinary group conversation. All allowed members can publish, rename, pair and disconnect frames in that chat.
+2. Connect an unpaired frame to Wi-Fi. Scan its QR code with your phone and tap **Start** in Telegram. Select **My private chat** to confirm there, or **A Telegram group** and then **Choose group**. If the bot is missing, use **Add bot to group** and select that same group. Only the person who scanned can confirm that request in the chosen chat. Reply to the naming prompt, or rename later. Create a new group in Telegram first if needed.
+3. Each QR link and its six-digit alternative share a single 30-minute ticket. Keep the screen private until connected. While pairing, the app requests another check after ten seconds. After expiration, tap for a new code. To pair manually, send `/pair 123456 Living room` in the desired chat with the displayed code and an optional name. Five failed guesses per account or 60 across the service in 15 minutes pause numeric pairing. Each successful pairing invalidates all pending requests for that frame. Repeat for each device. Photos are accepted when at least one frame is paired. The bot ignores ordinary group conversation. All allowed members can publish, rename, pair and disconnect frames in that chat.
 4. To transfer a frame, send `/unpair Living room` in the old chat. That immediately cuts off server access to that gallery. An offline frame can still display cached photos. Tap it online and **wait for the pairing screen** before handing it over. The app removes cached photos, sender names, likes and the recording file before requesting a fresh code. This is file deletion, not a secure flash erase. Removing the bot from a group disconnects its frames when Telegram delivers the membership change. Gallery history stays with the chat.
 
 For an upgrade from a shared gallery, back up SQLite and stop the old server first. Before starting the updated server, run `bun run frame adopt-legacy` **only** if all old devices and photos belong to the same chat. This requires exactly one recorded source chat and includes photos without source information. Otherwise leave old photos unassigned and pair frames individually. Upgrade the frame scene to 2.5.0 or later before transferring devices.
@@ -58,7 +58,7 @@ A single application instance handles both protocols. The tunnel connector and a
 | --- | --- | --- |
 | GET /healthz | Public | Basic process liveness |
 | POST /telegram/webhook | Telegram secret header | Private and group messages and membership changes, serialized with duplicate suppression |
-| POST /api/v1/pair | Unpaired frame credential and current challenge | Issue a temporary code after cache cleanup |
+| POST /api/v1/pair | Unpaired frame credential and current challenge | Issue a temporary QR code and numeric fallback after cache cleanup |
 | GET /api/v1/latest | Device bearer credential | Return this frame’s gallery or a cleanup challenge |
 | GET /api/v1/photos/{version} | Device bearer credential | Download a base64 PNG as JSON |
 | POST /api/v1/photos/{version}/like | Device bearer credential | React to the original Telegram message |
@@ -94,7 +94,7 @@ uv run scripts/register-frame.py HOST github/fridgenotes Frame2 /dev/cu.usbmodem
 ```
 
 3. Keep USB connected until the scene is accepted and deep sleep is enabled. The private scene, backend profile and admin password are stored in the ignored `data/scenes` directory. If setup is interrupted after the files arrive, use the printed retry command on that same frame.
-4. Swipe down to choose a 2.4 GHz Wi-Fi network. Tap the center once connected. Send the displayed `/pair` command in the desired Telegram chat, optionally followed by a display name. Tap the frame to sync and check `/frames` in that chat.
+4. Swipe down to choose a 2.4 GHz Wi-Fi network. Tap the center once connected. Scan the QR code, confirm the destination and check `/frames` in that chat.
 5. For the next device repeat with its own USB port and a fresh ID such as `Frame3`. Use the same chat for a shared gallery or a different chat for separate photos.
 
 ## Sticky setup

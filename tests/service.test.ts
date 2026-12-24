@@ -109,6 +109,7 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
         return { status: 200, body, saved: !!o.saveBase64Field };
       },
       readAsset: (path: string) => files.get(path),
+      setNextSleep: (seconds: number) => expect(seconds).toBe(10),
       listAssets: () => [...files.keys()],
       assetExists: (path: string) => files.has(path),
       deleteAsset: (path: string) => files.delete(path),

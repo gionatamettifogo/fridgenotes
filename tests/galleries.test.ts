@@ -92,12 +92,12 @@ test("codes expire, require the current challenge and throttle failed guesses", 
   const challenge = p.challenge("frame");
   expect(p.issue("frame", key, "bad")).toBeNull();
   const old = p.issue("frame", key, challenge, 1)!;
-  expect(p.claim(-3, 4, old, 900002)).toBeNull();
-  const code = p.issue("frame", key, challenge, 900003)!;
+  expect(p.claim(-3, 4, old, 1800002)).toBeNull();
+  const code = p.issue("frame", key, challenge, 1800003)!;
   for (let i = 0; i < 5; i++)
-    p.claim(-3, 5, code === "000000" ? "111111" : "000000", 900004);
-  expect(p.claim(-4, 5, code, 900005)).toBeNull();
-  expect(p.claim(-3, 6, code, 900005)).toBeTruthy();
+    p.claim(-3, 5, code === "000000" ? "111111" : "000000", 1800004);
+  expect(p.claim(-4, 5, code, 1800005)).toBeNull();
+  expect(p.claim(-3, 6, code, 1800005)).toBeTruthy();
   p.unpair(-3, "frame");
   expect(p.issue("frame", key, challenge)).toBeNull();
   s.db.close();

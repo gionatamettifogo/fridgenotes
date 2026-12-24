@@ -1,7 +1,9 @@
+import { encode } from "uqr";
 import type { Database } from "bun:sqlite";
-import { createHash, createHmac, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomInt, randomBytes } from "node:crypto";
 
-const lifetime = 15 * 60 * 1000;
+const lifetime = 30 * 60 * 1000;
+const rateWindow = 15 * 60 * 1000;
 const nonce = () => randomBytes(16).toString("hex");
 const hash = (code: string) => createHash("sha256").update(code).digest("hex");
 const digits = (key: string, salt: string) =>
@@ -26,6 +28,13 @@ export class Pairing {
  CREATE TABLE IF NOT EXISTS tickets(
  frame TEXT PRIMARY KEY REFERENCES frames(name) ON DELETE CASCADE,
  challenge TEXT NOT NULL, salt TEXT, code TEXT UNIQUE, expires INTEGER);
+ CREATE TABLE IF NOT EXISTS links(
+ frame TEXT PRIMARY KEY REFERENCES tickets(frame) ON DELETE CASCADE,
+ digest TEXT UNIQUE NOT NULL);
+ CREATE TABLE IF NOT EXISTS scans(
+ id TEXT PRIMARY KEY, actor INTEGER NOT NULL, picker INTEGER UNIQUE NOT NULL,
+ frame TEXT NOT NULL REFERENCES links(frame) ON DELETE CASCADE,
+ destination INTEGER, UNIQUE(frame,actor));
  CREATE TABLE IF NOT EXISTS attempts(actor INTEGER NOT NULL, ts INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS prompts(chat INTEGER,actor INTEGER,message INTEGER,frame TEXT REFERENCES frames(name) ON DELETE CASCADE, expires INTEGER, PRIMARY KEY(chat,actor,message));
  `);
@@ -75,6 +84,10 @@ export class Pairing {
         .get(frame, challenge);
       if (!row) return null;
       if (row.expires > now) return digits(key, row.salt);
+      this.db.run(
+        "DELETE FROM links WHERE frame IN (SELECT frame FROM tickets WHERE expires<=?)",
+        [now],
+      );
       this.db.run("UPDATE tickets SET code=NULL WHERE expires<=?", [now]);
       for (let i = 0; i < 10; i++) {
         const salt = nonce(),
@@ -93,7 +106,7 @@ export class Pairing {
   claim(chat: number, actor: number, code: string, now = Date.now()) {
     if (!/^\d{6}$/.test(code)) return null;
     return this.db.transaction(() => {
-      this.db.run("DELETE FROM attempts WHERE ts<=?", [now - lifetime]);
+      this.db.run("DELETE FROM attempts WHERE ts<=?", [now - rateWindow]);
       if (
         this.db
           .query(
@@ -112,24 +125,118 @@ export class Pairing {
         return null;
       }
       const { frame } = ticket;
-      if (
-        !this.db.run(
-          "UPDATE frames SET gallery=?,ack=NULL WHERE name=? AND gallery IS NULL",
-          [chat, frame],
-        ).changes
+      return this.attach(frame, chat);
+    })();
+  }
+  private attach(frame: string, chat: number) {
+    if (
+      !this.db.run(
+        "UPDATE frames SET gallery=?,ack=NULL WHERE name=? AND gallery IS NULL",
+        [chat, frame],
+      ).changes
+    )
+      return null;
+    this.db.run("DELETE FROM tickets WHERE frame=?", [frame]);
+    const used = this.db
+      .query<{ label: string }, [number, string]>(
+        "SELECT coalesce(label,name) AS label FROM frames LEFT JOIN labels ON name=frame WHERE gallery=? AND name<>?",
       )
-        return null;
-      this.db.run("DELETE FROM tickets WHERE frame=?", [frame]);
-      const used = this.db
-        .query<{ label: string }, [number, string]>(
-          "SELECT coalesce(label,name) AS label FROM frames LEFT JOIN labels ON name=frame WHERE gallery=? AND name<>?",
-        )
-        .all(chat, frame);
-      let i = 1;
-      while (used.some((r) => r.label.toLowerCase() === "frame " + i)) i++;
-      const label = "Frame " + i;
-      this.db.run("INSERT OR REPLACE INTO labels VALUES(?,?)", [frame, label]);
-      return { frame, label };
+      .all(chat, frame);
+    let i = 1;
+    while (used.some((r) => r.label.toLowerCase() === "frame " + i)) i++;
+    const label = "Frame " + i;
+    this.db.run("INSERT OR REPLACE INTO labels VALUES(?,?)", [frame, label]);
+    return { frame, label };
+  }
+  // Scheduled wakes must not create another 30-minute polling window.
+  expired(frame: string, now = Date.now()) {
+    return !!this.db
+      .query("SELECT 1 FROM tickets WHERE frame=? AND expires<=?")
+      .get(frame, now);
+  }
+  // The QR and short code share one expiring ticket. Only their hashes are stored.
+  screen(
+    frame: string,
+    key: string,
+    challenge: unknown,
+    bot: string,
+    now = Date.now(),
+  ) {
+    const code = this.issue(frame, key, challenge, now);
+    if (!code) return null;
+    const { salt } = this.db
+      .query<Ticket, [string]>("SELECT salt,expires FROM tickets WHERE frame=?")
+      .get(frame)!;
+    const token = createHmac("sha256", key)
+      .update("pair:" + salt)
+      .digest()
+      .subarray(0, 16)
+      .toString("base64url");
+    if (
+      this.db.run("INSERT OR IGNORE INTO links VALUES(?,?)", [
+        frame,
+        hash(token),
+      ]).changes
+    ) {
+      // A still-valid numeric ticket from an older server gets a full QR window once.
+      this.db.run("UPDATE tickets SET expires=? WHERE frame=?", [
+        now + lifetime,
+        frame,
+      ]);
+    }
+    const qr = encode("https://t.me/" + bot + "?start=pair_" + token, {
+      border: 0,
+      ecc: "M",
+    }).data.map((row) => row.map((bit) => (bit ? "1" : "0")).join(""));
+    return { code, bot, qr, poll: true };
+  }
+  scan(token: string, actor: number, now = Date.now()) {
+    const row = this.db
+      .query<{ frame: string }, [string, number]>(
+        "SELECT frame FROM links JOIN tickets USING(frame) WHERE digest=? AND expires>?",
+      )
+      .get(hash(token), now);
+    if (!row) return null;
+    const id = nonce();
+    this.db.run(
+      "INSERT INTO scans(id,actor,picker,frame) VALUES(?,?,?,?) ON CONFLICT(frame,actor) DO UPDATE SET id=excluded.id,picker=excluded.picker,destination=NULL",
+      [id, actor, randomInt(1, 2147483647), row.frame],
+    );
+    return id;
+  }
+  session(id: string | number, actor: number, now = Date.now()) {
+    return this.db
+      .query<
+        {
+          id: string;
+          frame: string;
+          picker: number;
+          destination: number | null;
+        },
+        [string | number, number, number]
+      >(
+        "SELECT id,frame,picker,destination FROM scans JOIN tickets USING(frame) WHERE " +
+          (typeof id === "string" ? "id" : "picker") +
+          "=? AND actor=? AND expires>?",
+      )
+      .get(id, actor, now);
+  }
+  cancel(id: string, actor: number) {
+    this.db.run("DELETE FROM scans WHERE id=? AND actor=?", [id, actor]);
+  }
+  select(id: string, actor: number, chat: number) {
+    return (
+      this.db.run(
+        "UPDATE scans SET destination=? WHERE id=? AND actor=? AND destination IS NULL",
+        [chat, id, actor],
+      ).changes === 1
+    );
+  }
+  confirm(id: string, actor: number, chat: number, now = Date.now()) {
+    return this.db.transaction(() => {
+      const scan = this.session(id, actor, now);
+      if (!scan || scan.destination !== chat) return null;
+      return this.attach(scan.frame, chat);
     })();
   }
   prompt(chat: number, actor: number, message: number, frame: string) {

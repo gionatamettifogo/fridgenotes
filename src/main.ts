@@ -45,7 +45,7 @@ else if (secret) {
     await bot.api.setWebhook(process.env.PUBLIC_BASE_URL + hookPath, {
       secret_token: secret,
       max_connections: 1,
-      allowed_updates: ["message", "my_chat_member"],
+      allowed_updates: ["message", "my_chat_member", "callback_query"],
     });
     console.log("Telegram webhook registered");
   } catch {
@@ -55,7 +55,7 @@ else if (secret) {
 } else {
   bot
     .start({
-      allowed_updates: ["message", "my_chat_member"],
+      allowed_updates: ["message", "my_chat_member", "callback_query"],
       onStart: (me) => console.log("Polling @" + me.username),
     })
     .catch(() => {
