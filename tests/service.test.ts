@@ -442,22 +442,45 @@ test("bottom center likes the displayed photo using only its stored Telegram des
   configure(bot, svc, () => true);
   const code = scene("https://example.org", key).apps.photo.sources["app.ts"];
   const requests: string[] = [];
+  let index = JSON.stringify({ selected: id, ids: [2, 1], replyIds: [1, 2] });
+  const draws: string[] = [];
   const runtime = {
-    readAsset: () =>
-      JSON.stringify({ selected: id, ids: [2, 1], replyIds: [1, 2] }),
+    readAsset: () => index,
+    writeAsset: (_path: string, data: string) => {
+      index = data;
+      return true;
+    },
+    loadAssetImage: (path: string) => ({ path }),
+    draw: (_image: unknown, svg: string) => draws.push(svg),
     httpRequest: (url: string) => {
       requests.push(url);
       return { status: 200 };
     },
     setNextSleep: () => {},
   };
-  const output = new Function(
-    "frameos",
-    code.replaceAll("export function", "function") +
-      ';const app={frame:{}};onEvent(app,{event:"tap",payload:{x:240,y:640}});return get(app);',
-  )(runtime);
-  expect(output).toContain("Liked photo #1");
-  expect(requests).toEqual(["https://example.org/api/v1/photos/1/like"]);
+  const tap = (x: number, y: number, batteryPercent = 80) =>
+    new Function(
+      "frameos",
+      "x",
+      "y",
+      "batteryPercent",
+      code.replaceAll("export function", "function") +
+        ';const app={frame:{batteryPercent}};onEvent(app,{event:"tap",payload:{x,y}});return get(app);',
+    )(runtime, x, y, batteryPercent);
+  expect(tap(240, 640)).toEqual({ path: "scenes/notes/00001.png" });
+  expect(draws[0]).toContain('fill="white" stroke="black"');
+  expect(draws[0]).not.toContain("<rect");
+  tap(400, 400);
+  expect(draws).toHaveLength(1);
+  tap(80, 400);
+  expect(draws[1]).toBe(draws[0]);
+  tap(240, 700, 10);
+  expect(draws[2]).toContain(draws[0]);
+  expect(draws[2]).toContain("<rect");
+  expect(JSON.parse(index).liked).toEqual([1]);
+  expect(requests).toEqual(
+    Array(2).fill("https://example.org/api/v1/photos/1/like"),
+  );
   const call = (token: string) =>
     svc.handle(
       new Request(requests[0], {

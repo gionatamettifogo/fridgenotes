@@ -224,7 +224,7 @@ export function onEvent(app, context) {
 }
 
 // Center the warning at (240, 667), halfway down the lower third.
-// Scaled from https://lucide.dev/icons/plug-zap
+// Scaled from https://lucide.dev/icons/plug-zap and https://lucide.dev/icons/heart
 // Copyright (c) 2026 Lucide Icons and Contributors (ISC)
 // Permission to use, copy, modify, and/or distribute this software for any
 // purpose with or without fee is hereby granted, provided that the above
@@ -240,18 +240,30 @@ const lowBatteryIcon = `<g>
   </g>
 </g>`;
 
+const heartIcon = `<path transform="translate(180 605) scale(5)" fill="white" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+  d="M2 9.5a5.5 5.5 0 0 1 9.591-3.676.56.56 0 0 0 .818 0A5.49 5.49 0 0 1 22 9.5c0 2.29-1.5 4-3 5.5l-5.492 5.313a2 2 0 0 1-3 .019L5 15c-1.5-1.5-3-3.2-3-5.5"/>`;
+
 export function get(app) {
-  const view = renderView(app);
+  const state = catalog();
+  const view = renderView(app, state);
   const level = app.frame.batteryPercent;
-  if (typeof level === "number" && level >= 0 && level <= batteryThreshold) {
-    if (typeof view === "string")
-      return view.replace("</svg>", lowBatteryIcon + "</svg>");
-    frameos.draw(view, lowBatteryIcon);
+  const low =
+    typeof level === "number" && level >= 0 && level <= batteryThreshold;
+  if (typeof view === "string")
+    return low ? view.replace("</svg>", lowBatteryIcon + "</svg>") : view;
+  const liked = state.liked?.includes(state.selected);
+  if (liked && low) {
+    frameos.draw(
+      view,
+      `<g transform="translate(-100 0)">${lowBatteryIcon}</g><g transform="translate(100 0)">${heartIcon}</g>`,
+    );
+  } else if (liked || low) {
+    frameos.draw(view, liked ? heartIcon : lowBatteryIcon);
   }
   return view;
 }
 
-function renderView(app) {
+function renderView(app, state) {
   if (pendingLike) {
     const id = pendingLike;
     pendingLike = null;
@@ -269,12 +281,19 @@ function renderView(app) {
           timeoutMs: 15000,
         },
       );
-      if (result.status === 200) notice = "Liked photo #" + id;
+      if (result.status === 200) {
+        notice = "";
+        browsing = true;
+        if (!state.liked) state.liked = [];
+        if (!state.liked.includes(id)) {
+          state.liked.push(id);
+          save(state);
+        }
+      }
     } catch (_) {}
   }
   const panel = voiceView(app);
   if (panel) return panel;
-  const state = catalog();
   if (browsing) {
     browsing = false;
     const local = image(state.selected);
@@ -336,6 +355,8 @@ function renderView(app) {
       const expired = state.ids.filter((id) => !wanted.includes(id));
       if (expired.length) {
         state.ids = state.ids.filter((id) => wanted.includes(id));
+        if (state.liked)
+          state.liked = state.liked.filter((id) => wanted.includes(id));
         save(state);
         for (const id of expired) frameos.deleteAsset(name(id));
       }

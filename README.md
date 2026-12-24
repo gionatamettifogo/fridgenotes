@@ -8,7 +8,7 @@ At 15% battery or lower, a large [Lucide plug-zap](https://lucide.dev/icons/plug
 
 Each new Telegram photo includes a snapshot of the sender’s first and last name when available, limited to 128 characters. Every registered frame gets the name in the gallery manifest and caches it by photo ID in `index.json`. It stays off the display. The name expires with the photo on the server and on the next successful gallery sync. Earlier photos can lack names. Telegram chat and message IDs for voice replies stay on the server. Treat cached devices and backups as private.
 
-Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the original Telegram message for the displayed photo. All frames share the bot’s reaction. Repeated taps keep the same heart. Tap higher in the middle to refresh. During recording any tap cancels.
+Tap the bottom center (middle third, bottom 20%) to add a heart reaction to the original Telegram message for the displayed photo. All frames share the bot’s reaction. After Telegram confirms the like, a white [Lucide heart](https://lucide.dev/icons/heart) appears on the photo. Each frame remembers its own likes until the photo expires. Repeated taps keep the same heart. Tap higher in the middle to refresh. During recording any tap cancels.
 
 ## Voice replies and names
 
