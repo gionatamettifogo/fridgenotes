@@ -109,7 +109,10 @@ test("generated scene talks to real HTTP server across wake cycles", async () =>
         return { status: 200, body, saved: !!o.saveBase64Field };
       },
       readAsset: (path: string) => files.get(path),
-      writeAsset: (path: string, text: string) => !!files.set(path, text),
+      // FrameOS limits internal filenames including the scene directory and terminator.
+      writeAsset: (path: string, text: string) =>
+        Buffer.byteLength(`/a/scenes/${definition.id}/${path}`) < 32 &&
+        !!files.set(path, text),
       loadAssetImage: (path: string) => files.get(path),
     };
     const wake = () =>

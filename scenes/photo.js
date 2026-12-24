@@ -29,7 +29,7 @@ export function get(app) {
   let state = null;
   let image = null;
   try {
-    state = JSON.parse(frameos.readAsset("current.json", { text: true }));
+    state = JSON.parse(frameos.readAsset("v.json", { text: true }));
   } catch (_) {}
   try {
     const version = JSON.parse(request("latest").body).version;
@@ -43,7 +43,7 @@ export function get(app) {
       image = frameos.loadAssetImage(path);
       if (!image) throw Error("Decode failed");
       if (
-        !frameos.writeAsset("current.json", JSON.stringify({ version, path }), {
+        !frameos.writeAsset("v.json", JSON.stringify({ version, path }), {
           text: true,
         })
       )

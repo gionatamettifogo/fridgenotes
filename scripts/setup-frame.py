@@ -60,6 +60,8 @@ with port:
             with os.fdopen(os.open(password_file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w") as out:
                 out.write(secrets.token_hex(16))
         setting("hardware", "seeed_reterminal_sticky")
+        # The Sticky preset points scene assets at the microSD slot even when empty.
+        setting("assets_sd", "0")
         setting("admin_user", "admin")
         setting("admin_pass", password_file.read_text().strip())
         setting("admin_auth", "1")

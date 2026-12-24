@@ -58,9 +58,10 @@ curl -fu admin http://sticky.local/status
 curl -fu admin -H 'Content-Type: application/json' --data-binary @data/scenes/Kitchen.json 'http://sticky.local/api/frames/ID/scenes?activate=1'
 ```
 
-3. Use landscape orientation and leave Fridge Notes active. Configure the [FrameOS USB console](https://github.com/FrameOS/frameos/blob/main/embedded/esp32/README.md) with the following commands. These are device settings, separate from the scene's 21600-second refresh interval.
+3. Use landscape orientation and leave Fridge Notes active. Configure the [FrameOS USB console](https://github.com/FrameOS/frameos/blob/main/embedded/esp32/README.md) with the following commands. Disable SD asset storage after choosing the Sticky preset so the cache uses internal flash even with an empty card slot. These are device settings, separate from the scene's 21600-second refresh interval.
 
 ```
+set assets_sd 0
 set time_zone UTC
 set wake_schedule 1
 set wake_check 0
